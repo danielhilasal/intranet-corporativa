@@ -1,0 +1,4 @@
+# Scripts y configs que corren en Linux (contenedores y VMs) deben quedar con LF
+*.sh   text eol=lf
+*.conf text eol=lf
+Dockerfile text eol=lf

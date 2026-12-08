@@ -1,0 +1,92 @@
+# Entorno local que replica la arquitectura de producción:
+#   VM-DB  -> postgres + pgbouncer
+#   VM-App -> nginx (HTTPS, SPA, proxy /api y /socket.io). Node.js corre en la PC (npm run dev).
+# Uso: docker compose up -d --build
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: intranet_postgres_dev
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: intranet_user
+      POSTGRES_PASSWORD: intranet_dev_password
+      POSTGRES_DB: intranet_db
+    ports:
+      # Puerto directo a PostgreSQL (usar únicamente para migraciones de Prisma: DIRECT_URL)
+      - "5432:5432"
+    volumes:
+      - postgres_dev_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U intranet_user -d intranet_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - intranet_internal_net
+
+  pgbouncer:
+    image: edoburu/pgbouncer:latest
+    container_name: intranet_pgbouncer_dev
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_USER: intranet_user
+      DB_PASSWORD: intranet_dev_password
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: intranet_db
+      POOL_MODE: transaction
+      MAX_CLIENT_CONN: 150
+      DEFAULT_POOL_SIZE: 25
+      RESERVE_POOL_SIZE: 5
+      AUTH_TYPE: scram-sha-256
+    ports:
+      # Puerto del Connection Pooler (usar en la aplicación Node.js: DATABASE_URL con ?pgbouncer=true)
+      - "6432:5432"
+    networks:
+      - intranet_internal_net
+
+  # Emula el Nginx de VM-App con la MISMA configuración de producción
+  # (infra/nginx/intranet-nginx-v2.conf). Abrir: https://localhost
+  nginx:
+    build:
+      context: .
+      dockerfile: infra/docker/nginx/Dockerfile
+    image: intranet-nginx-dev
+    container_name: intranet_nginx_dev
+    restart: unless-stopped
+    environment:
+      # Dónde escucha el backend Node.js (corre en la PC con npm run dev)
+      BACKEND_UPSTREAM: host.docker.internal:3000
+      INTRANET_DOMAIN: intranet.empresa.local
+      # Para probar desde celular/tablet en la LAN, agregar la IP de esta PC, ej.: IP:192.168.1.80
+      # (luego borrar el volumen nginx_ssl para regenerar el certificado)
+      EXTRA_SAN: ""
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./infra/nginx/intranet-nginx-v2.conf:/etc/intranet/intranet-nginx-v2.conf:ro
+      - ./frontend/dist:/var/www/intranet-frontend/dist:ro
+      - nginx_ssl:/etc/nginx/ssl
+    networks:
+      - intranet_app_net
+
+volumes:
+  postgres_dev_data:
+    driver: local
+  nginx_ssl:
+    driver: local
+
+networks:
+  # Red privada de la base (equivale al switch privado de Hyper-V)
+  intranet_internal_net:
+    driver: bridge
+  # Red del servidor web (Nginx no tiene acceso directo a la base, igual que en producción)
+  intranet_app_net:
+    driver: bridge

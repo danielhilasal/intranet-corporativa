@@ -6,8 +6,6 @@
  */
 import type {
   CodigoEmpresa,
-  ColaboradorPermisos,
-  DepartamentoPermisos,
   DepartamentoPortal,
   DetalleEntidad,
   Empresa,
@@ -43,9 +41,11 @@ export function buscarEmpresa(codigo: CodigoEmpresa): Empresa {
 export const USUARIO_DEMO: Omit<UsuarioSesion, 'empresaActiva'> = {
   id: '00000000-0000-0000-0000-000000001042',
   nombreCompleto: 'Carlos Martínez',
+  usuario: 'cmartinez',
   codigoEmpleado: 'EMP-1042',
   cargo: 'Jefe de Turno · Producción',
   rol: 'ADMIN',
+  departmentId: null,
   empresasAutorizadas: ['TSA', 'EXP'],
 };
 
@@ -76,63 +76,6 @@ export const AREAS: { id: 'produccion' | 'comercial' | 'admin'; nombre: string }
   { id: 'comercial', nombre: 'Comercial y Logística' },
   { id: 'admin', nombre: 'Administración y Soporte' },
 ];
-
-/* ---------------- Administrador de Permisos ---------------- */
-
-export const TOTAL_MODULOS_PORTAL = 19;
-
-export const COLABORADORES: ColaboradorPermisos[] = [
-  { id: 'u1042', nombre: 'Carlos Martínez', codigo: 'EMP-1042', cargo: 'Jefe de Turno · Producción', empresas: { TSA: true, EXP: true }, modulosActivos: 16, modulosTotales: TOTAL_MODULOS_PORTAL },
-  { id: 'u1108', nombre: 'Ana Lucía Méndez', codigo: 'EMP-1108', cargo: 'Analista de Exportaciones', empresas: { TSA: false, EXP: true }, modulosActivos: 6, modulosTotales: TOTAL_MODULOS_PORTAL },
-  { id: 'u0894', nombre: 'Roberto Quintanilla', codigo: 'EMP-0894', cargo: 'Supervisor de Tintorería', empresas: { TSA: true, EXP: false }, modulosActivos: 5, modulosTotales: TOTAL_MODULOS_PORTAL },
-  { id: 'u1215', nombre: 'Sofía Hernández', codigo: 'EMP-1215', cargo: 'Contadora General', empresas: { TSA: true, EXP: true }, modulosActivos: 8, modulosTotales: TOTAL_MODULOS_PORTAL },
-  { id: 'u1302', nombre: 'Diego Morales', codigo: 'EMP-1302', cargo: 'Técnico de Mantenimiento', empresas: { TSA: true, EXP: false }, modulosActivos: 4, modulosTotales: TOTAL_MODULOS_PORTAL },
-];
-
-export const CATALOGO_PERMISOS: Record<CodigoEmpresa, DepartamentoPermisos[]> = {
-  TSA: [
-    { nombre: 'Hilados', area: 'Producción', habilitado: true, modulos: [
-      { nombre: 'Control de Husos', nivel: 'total' },
-      { nombre: 'Lotes de Algodón', nivel: 'total' },
-      { nombre: 'Reportes de Merma', nivel: 'lectura' },
-    ] },
-    { nombre: 'Tejidos', area: 'Producción', habilitado: true, modulos: [
-      { nombre: 'Órdenes de Telar', nivel: 'total' },
-      { nombre: 'Eficiencia por Turno', nivel: 'lectura' },
-    ] },
-    { nombre: 'Tintorería', area: 'Producción', habilitado: true, modulos: [
-      { nombre: 'Recetas de Teñido', nivel: 'total' },
-      { nombre: 'Control de Tinas', nivel: 'total' },
-    ] },
-    { nombre: 'Control de Calidad', area: 'Producción', habilitado: true, modulos: [
-      { nombre: 'Inspección de Lotes', nivel: 'total' },
-      { nombre: 'Certificaciones OEKO-TEX', nivel: 'lectura' },
-      { nombre: 'Auditoría de Turno', nivel: 'total' },
-    ] },
-    { nombre: 'RRHH', area: 'Administración', habilitado: true, modulos: [
-      { nombre: 'Boletas de Pago', nivel: 'total' },
-      { nombre: 'Permisos y Vacaciones', nivel: 'total' },
-      { nombre: 'Comunicados Internos', nivel: 'lectura' },
-    ] },
-    { nombre: 'Contabilidad', area: 'Administración', habilitado: false, modulos: [
-      { nombre: 'Estados Financieros', nivel: 'ninguno' },
-      { nombre: 'Libros Fiscales', nivel: 'ninguno' },
-    ] },
-  ],
-  EXP: [
-    { nombre: 'Embarques', area: 'Comercial y Logística', habilitado: true, modulos: [
-      { nombre: 'Despacho de Contenedores', nivel: 'total' },
-      { nombre: 'Documentos Aduanales', nivel: 'total' },
-    ] },
-    { nombre: 'Ventas', area: 'Comercial y Logística', habilitado: true, modulos: [
-      { nombre: 'Pedidos Exportación', nivel: 'lectura' },
-      { nombre: 'Catálogo Clientes USA/LATAM', nivel: 'lectura' },
-    ] },
-    { nombre: 'Bodega', area: 'Comercial y Logística', habilitado: true, modulos: [
-      { nombre: 'Inventario Producto Terminado', nivel: 'total' },
-    ] },
-  ],
-};
 
 /* ---------------- Módulo: Control de Calidad ---------------- */
 

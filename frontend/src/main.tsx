@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { App } from './App';
 import { AuthProvider } from './context/AuthContext';
+import { ModulosProvider } from './context/ModulosContext';
 import { SocketProvider } from './context/SocketContext';
 import { TemaProvider } from './context/TemaContext';
 import './index.css';
@@ -15,9 +16,11 @@ createRoot(raiz).render(
     <TemaProvider>
       <AuthProvider>
         <SocketProvider>
-          <BrowserRouter>
-            <App />
-          </BrowserRouter>
+          <ModulosProvider>
+            <BrowserRouter>
+              <App />
+            </BrowserRouter>
+          </ModulosProvider>
         </SocketProvider>
       </AuthProvider>
     </TemaProvider>

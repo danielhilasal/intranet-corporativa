@@ -11,6 +11,8 @@
 //    de desarrollo. Nunca usar estos usuarios en producción.
 
 import {
+  ModuleArea,
+  PermissionLevel,
   PrismaClient,
   RoleName,
   SubmissionStatus,
@@ -65,8 +67,10 @@ async function main(): Promise<void> {
   // 2. Usuarios con jerarquía (clave natural: email)
   const admin = await prisma.user.upsert({
     where: { email: 'admin@empresa.local' },
-    update: {},
+    update: { username: 'admin', employeeCode: 'EMP-0001' },
     create: {
+      username: 'admin',
+      employeeCode: 'EMP-0001',
       email: 'admin@empresa.local',
       fullName: 'Carlos Mendoza (Admin)',
       jobTitle: 'Administrador del sistema',
@@ -78,8 +82,10 @@ async function main(): Promise<void> {
 
   const hrManager = await prisma.user.upsert({
     where: { email: 'gerente.rrhh@empresa.local' },
-    update: {},
+    update: { username: 'gerente.rrhh', employeeCode: 'EMP-0003' },
     create: {
+      username: 'gerente.rrhh',
+      employeeCode: 'EMP-0003',
       email: 'gerente.rrhh@empresa.local',
       fullName: 'Ana María Morales',
       jobTitle: 'Gerente de Recursos Humanos',
@@ -92,8 +98,10 @@ async function main(): Promise<void> {
 
   const itManager = await prisma.user.upsert({
     where: { email: 'jefe.ti@empresa.local' },
-    update: {},
+    update: { username: 'jefe.ti', employeeCode: 'EMP-0002' },
     create: {
+      username: 'jefe.ti',
+      employeeCode: 'EMP-0002',
       email: 'jefe.ti@empresa.local',
       fullName: 'Roberto Castro',
       jobTitle: 'Jefe de TI',
@@ -106,8 +114,10 @@ async function main(): Promise<void> {
 
   const employee = await prisma.user.upsert({
     where: { email: 'juan.perez@empresa.local' },
-    update: {},
+    update: { username: 'juan.perez', employeeCode: 'EMP-0004' },
     create: {
+      username: 'juan.perez',
+      employeeCode: 'EMP-0004',
       email: 'juan.perez@empresa.local',
       fullName: 'Juan Pérez',
       jobTitle: 'Analista de soporte',
@@ -116,6 +126,84 @@ async function main(): Promise<void> {
       departmentId: deptId('TI'),
       managerId: itManager.id, // Jefe directo: Roberto Castro
     },
+  });
+
+  // 2b. Empresas, catálogo de módulos del portal y permisos de prueba
+  const empresas = [
+    { code: 'TSA', name: 'Textiles San Andrés, S.A. de C.V.', shortName: 'Textiles San Andrés', description: 'Planta textil' },
+    { code: 'EXP', name: 'Exportadora TSA, S.A. de C.V.', shortName: 'Exportadora TSA', description: 'Comercio exterior y embarques' },
+  ] as const;
+  const empresaId: Record<string, string> = {};
+  for (const e of empresas) {
+    const row = await prisma.company.upsert({
+      where: { code: e.code },
+      update: { name: e.name, shortName: e.shortName, description: e.description },
+      create: e,
+    });
+    empresaId[e.code] = row.id;
+  }
+
+  // Mismo catálogo que muestra el diseño de Stitch (Portal de Departamentos).
+  const { PRODUCCION, COMERCIAL, ADMINISTRACION } = ModuleArea;
+  const modulos = [
+    { code: 'hilados', name: 'Hilados', description: 'Control de husos, títulos y lotes de algodón.', icon: 'spool', area: PRODUCCION },
+    { code: 'tejidos', name: 'Tejidos', description: 'Órdenes de telar y eficiencia de tejido.', icon: 'texture', area: PRODUCCION },
+    { code: 'tintoreria', name: 'Tintorería', description: 'Recetas de teñido, colorimetría y tinas.', icon: 'palette', area: PRODUCCION, route: '/modulos/tintoreria' },
+    { code: 'estampado', name: 'Estampado', description: 'Diseños de colección, pantallas y turnos.', icon: 'layers', area: PRODUCCION },
+    { code: 'costureria', name: 'Costurería', description: 'Líneas de costura, ruedos y productividad.', icon: 'content_cut', area: PRODUCCION },
+    { code: 'calidad', name: 'Control de Calidad', description: 'Inspección de lote, OEKO-TEX y defectos.', icon: 'verified', area: PRODUCCION, route: '/modulos/control-calidad' },
+    { code: 'confecciones', name: 'Módulo y Confecciones', description: 'Ensamble de batas, sets y confección especial.', icon: 'checkroom', area: PRODUCCION },
+    { code: 'empaque', name: 'Empaque Especial', description: 'Etiquetado retail, kits y empaque export.', icon: 'inventory_2', area: PRODUCCION },
+    { code: 'bodega', name: 'Bodega', description: 'Inventarios de materia prima y producto terminado.', icon: 'warehouse', area: COMERCIAL },
+    { code: 'ventas', name: 'Ventas', description: 'Pedidos locales, salas de venta y clientes.', icon: 'storefront', area: COMERCIAL },
+    { code: 'embarques', name: 'Embarques', description: 'Despachos, contenedores y aduanas TSA.', icon: 'local_shipping', area: COMERCIAL },
+    { code: 'compras', name: 'Compras', description: 'Requisiciones, proveedores e insumos.', icon: 'shopping_cart', area: ADMINISTRACION },
+    { code: 'rrhh', name: 'RRHH', description: 'Boletas, permisos, turnos y comunicados.', icon: 'groups', area: ADMINISTRACION },
+    { code: 'ecologia', name: 'Ecología', description: 'Tratamiento de agua y metas sostenibles.', icon: 'eco', area: ADMINISTRACION },
+    { code: 'seguridad', name: 'Seguridad Industrial', description: 'Protocolos de planta, EPP e incidentes.', icon: 'health_and_safety', area: ADMINISTRACION },
+    { code: 'mantenimiento', name: 'Mantenimiento', description: 'Órdenes preventivas y maquinaria textil.', icon: 'build', area: ADMINISTRACION },
+  ];
+  const moduloId: Record<string, string> = {};
+  for (const [orden, m] of modulos.entries()) {
+    const datos = { ...m, route: m.route ?? null, sortOrder: (orden + 1) * 10 };
+    const row = await prisma.portalModule.upsert({ where: { code: m.code }, update: datos, create: datos });
+    moduloId[m.code] = row.id;
+  }
+
+  // Empresas autorizadas por usuario
+  const accesoEmpresas: [string, string[]][] = [
+    [admin.id, ['TSA', 'EXP']],
+    [itManager.id, ['TSA', 'EXP']],
+    [hrManager.id, ['TSA']],
+    [employee.id, ['TSA']],
+  ];
+  await prisma.userCompany.createMany({
+    data: accesoEmpresas.flatMap(([userId, codigos]) => codigos.map((c) => ({ userId, companyId: empresaId[c]! }))),
+    skipDuplicates: true,
+  });
+
+  // Permisos de prueba. El admin NO tiene módulos: solo entra al Administrador de Permisos.
+  // skipDuplicates: no pisa cambios hechos después desde el Administrador de Permisos.
+  const { FULL, READ } = PermissionLevel;
+  const permisos: [string, string, string, PermissionLevel][] = [
+    [itManager.id, 'TSA', 'calidad', FULL],
+    [itManager.id, 'TSA', 'tintoreria', FULL],
+    [itManager.id, 'TSA', 'mantenimiento', READ],
+    [itManager.id, 'EXP', 'embarques', READ],
+    [hrManager.id, 'TSA', 'rrhh', FULL],
+    [hrManager.id, 'TSA', 'seguridad', READ],
+    [employee.id, 'TSA', 'tintoreria', READ],
+    [employee.id, 'TSA', 'calidad', READ],
+  ];
+  await prisma.modulePermission.createMany({
+    data: permisos.map(([userId, emp, modulo, level]) => ({
+      userId,
+      companyId: empresaId[emp]!,
+      moduleId: moduloId[modulo]!,
+      level,
+      grantedById: admin.id,
+    })),
+    skipDuplicates: true,
   });
 
   // 3. Plantilla de formulario (clave natural: slug)
@@ -233,11 +321,12 @@ async function main(): Promise<void> {
 
   console.log('Seed completado:');
   console.log('- Departamentos: TI, RRHH, FIN');
-  console.log('- Usuarios de prueba (clave: SEED_PASSWORD o la clave de desarrollo):');
-  console.log('  * Admin:          admin@empresa.local');
-  console.log('  * Aprobador TI:   jefe.ti@empresa.local');
-  console.log('  * Aprobador RRHH: gerente.rrhh@empresa.local');
-  console.log('  * Empleado:       juan.perez@empresa.local');
+  console.log('- Empresas: TSA, EXP · Módulos del portal: ' + modulos.length);
+  console.log('- Usuarios de prueba (login: usuario o código + empresa; clave: SEED_PASSWORD o la de desarrollo):');
+  console.log('  * admin        / EMP-0001  TSA, EXP  sin módulos (solo Administrador de Permisos)');
+  console.log('  * jefe.ti      / EMP-0002  TSA: Calidad, Tintorería, Mantenimiento · EXP: Embarques');
+  console.log('  * gerente.rrhh / EMP-0003  TSA: RRHH, Seguridad Industrial');
+  console.log('  * juan.perez   / EMP-0004  TSA: Tintorería y Calidad (lectura)');
 }
 
 main()

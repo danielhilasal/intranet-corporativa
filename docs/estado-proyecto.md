@@ -22,6 +22,8 @@ Intranet para unas 120 personas (15–30 conectadas a la vez en picos). Incluye 
 | Fuentes e íconos | Servidos desde el propio portal (sin Google Fonts, por LAN/VPN): `@fontsource` + subconjunto de Material Symbols de 7.5 KB (`npm run iconos`) |
 | Conexión a la base | App → PgBouncer `?pgbouncer=true`; migraciones → `DIRECT_URL` directo a 5432 |
 | Configuración | `backend/src/config/env.ts` valida todo con Zod. Sin valores por defecto para secretos |
+| Acceso al portal | Login con empresa + (usuario o código de empleado). Permisos por **usuario + módulo + empresa** (`READ`/`FULL`); sin registro = el módulo **no se muestra**. ADMIN no ve módulos automáticamente: solo entra al Administrador de Permisos |
+| Sesión | Access JWT 15 min en memoria; refresh opaco en cookie HttpOnly `intranet_rt` (`Path=/api/auth`, `SameSite=Strict`), guardado como HMAC en `refresh_tokens` y rotado en cada uso (reuso fuera de 20 s = cierre de todas las sesiones) |
 | Fuente de verdad del modelo | `backend/prisma/schema.prisma` (modelos `FormSubmission`, `ApprovalStep`, `ApprovalLog`…) |
 | Nginx | Un solo archivo para producción y local: `infra/nginx/intranet-nginx-v2.conf` |
 | Documentos vigentes | `CLAUDE.md` (v2), `docs/guia-agentes.md` (v2). Las versiones v1 están archivadas en `C:\Claude\proyectos\capacidades\` |
@@ -30,7 +32,8 @@ Intranet para unas 120 personas (15–30 conectadas a la vez en picos). Incluye 
 - `docker compose up -d --build` levanta PostgreSQL (5432), PgBouncer (6432) y Nginx (80/443) con la configuración de producción.
 - El backend corre en la PC: `cd backend; npm run dev` (puerto 3000). Nginx lo alcanza en `host.docker.internal:3000`.
 - Para revisar: `https://localhost` muestra una página de prueba que verifica HTTPS, la API y el WebSocket.
-- Migración `init` aplicada. El seed crea 4 usuarios de prueba (`admin@`, `jefe.ti@`, `gerente.rrhh@`, `juan.perez@empresa.local`).
+- Migraciones `init` y `acceso_portal_empresas_modulos_permisos` aplicadas. El seed crea 2 empresas (TSA, EXP), 16 módulos y 4 usuarios (`admin`/EMP-0001 sin módulos, `jefe.ti`/EMP-0002, `gerente.rrhh`/EMP-0003, `juan.perez`/EMP-0004; clave de desarrollo en `seed.ts`).
+- Frontend: `cd frontend; npm run dev` (5173, proxy a 3000). Modo demo solo con `VITE_MODO_DEMO=true`.
 - Guía completa: `docs/ambiente-local-docker.md`.
 
 ## Hecho
@@ -38,13 +41,13 @@ Intranet para unas 120 personas (15–30 conectadas a la vez en picos). Incluye 
 - 07/12/2026: se quitó la clave JWT por defecto; se crearon `env.ts` y `.env.example`.
 - 08/12/2026: contenedor Nginx que emula VM-App (`infra/docker/nginx/`).
 - 09/12/2026: **Frontend base (etapa 4, parte 1)** a partir de Stitch: `frontend/` con Vite + proxy, `AuthContext` (token en memoria + refresh), `SocketContext` (reconexión agresiva), `TemaContext`, `AppLayout`, `ModuloLayout`, `KioskLayout` (`/tv`) y las pantallas Login, Portal de Departamentos, Administrador de Permisos, Control de Calidad y Tintorería. `tsc` y `vite build` pasan sin errores; el bundle no contiene sintaxis posterior a ES2020. Funciona en **modo demo** (datos de ejemplo de Stitch en `src/data/demo.ts`) hasta que exista `/api/auth`.
+- 09/12/2026: **Login y permisos del portal (backend etapas 1–2 parcial).** Migración `acceso_portal_empresas_modulos_permisos` (tablas `companies`, `user_companies`, `portal_modules`, `module_permissions`, `refresh_tokens`; `users.username` rellenado desde el correo, `employeeCode`, `email` opcional). Backend: `config/prisma.ts`, `app.ts`/`server.ts`, middlewares `auth`, `rbac` (`requiereRol`, `requiereModulo`), `errorHandler`; módulos `auth` (`/login`, `/refresh`, `/logout`, `/perfil`, `/empresa`, `/empresas`; freno de fuerza bruta en memoria), `portal` (`/modulos`) y `users` (Administrador de Permisos); sockets con salas `user`, `dept`, `emp` y `global`, evento `permisos:actualizados`. Frontend: modo demo apagado por defecto, `ModulosContext`, `RutaModulo` (bloquea rutas sin permiso), Portal y Administrador de Permisos conectados a la API. 26 pruebas de API pasan (script en el scratchpad de la sesión, no versionado).
 
 ## Pendiente (en orden)
-1. **Backend, etapa 1:** `config/prisma.ts` (singleton), middlewares (`auth`, `rbac`, `errorHandler`), logger pino, `app.ts` separado de `server.ts`.
-2. **Backend, etapas 2–3:** módulos `auth` (login, refresh, perfil), `users`, `departments`, `forms`, `approvals` (transacción: estado + `ApprovalLog` + `Notification`; emitir Socket.io después del commit), `notifications`.
-3. Agregar la sala `global` en Socket.io (hoy solo se unen `user:{id}` y `dept:{id}`).
-4. **Frontend, etapa 4 (resto):** páginas Formularios y Aprobaciones; contenido real de `/tv`; quitar el modo demo cuando el backend tenga `auth`.
-4b. **Modelo de permisos del diseño (requiere cambio en `schema.prisma`, confirmar antes):** el diseño de Stitch usa empresas (TSA / Exportadora), permisos por departamento y módulo (total / lectura / ninguno) y login con empresa + usuario o código de empleado. Hoy el esquema solo tiene `User.email`, `role` y `departmentId`. Contratos propuestos en `frontend/src/types/index.ts`.
+1. **Backend:** logger pino; módulos `departments`, `forms`, `approvals` (transacción: estado + `ApprovalLog` + `Notification`; emitir Socket.io después del commit), `notifications`. Usar `requiereModulo(código)` en las APIs de cada módulo.
+2. **Usuarios:** alta, edición, desactivación y cambio de contraseña (hoy solo por seed). Decidir si el catálogo de módulos se edita desde la interfaz (hoy solo por seed) y si hacen falta sub-módulos (el diseño de Stitch los muestra dentro de cada departamento).
+3. Pruebas automáticas del backend (vitest + supertest) a partir del script de pruebas de API.
+4. **Frontend, etapa 4 (resto):** páginas Formularios y Aprobaciones; contenido real de `/tv`. Íconos de módulos nuevos: correr `npm run iconos` (el subconjunto solo incluye los íconos presentes en el código).
 4c. Validar en Stitch los colores del modo claro marcados como «completado» en `tokens.css`, y los textos que generó Stitch (dirección, «Ext. 1201») en `src/data/demo.ts`.
 5. Seguridad: separar el usuario de base de datos de la app del usuario de migraciones; quitar el permiso `CREATEDB`.
 6. Alinear `@types/express` (hoy v5) con Express 4; activar `noUncheckedIndexedAccess` en `tsconfig`.
@@ -55,5 +58,6 @@ Intranet para unas 120 personas (15–30 conectadas a la vez en picos). Incluye 
 - ¿Adjuntos en disco local o en MinIO/S3?
 - ¿IPs reales de producción (LAN de VM-App)? Los scripts usan `192.168.1.50`.
 - ¿Certificado autofirmado o emitido por la CA interna de Active Directory?
-- ¿Login local (email + clave) o integrado con Active Directory/LDAP? El diseño de Stitch pide «usuario o código de empleado» + empresa.
+- ¿Login local o integrado con Active Directory/LDAP? Hoy es local (bcrypt) con usuario o código de empleado + empresa.
+- El freno de fuerza bruta vive en memoria: si PM2 corre en modo cluster, moverlo a PostgreSQL.
 - `registry.npmjs.org` corta la conexión desde la red de la empresa (09/12/2026); se instaló con `--registry=https://registry.yarnpkg.com` (espejo del mismo registro). ¿Lo bloquea el firewall a propósito?

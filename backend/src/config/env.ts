@@ -7,6 +7,19 @@ import { z } from 'zod';
 
 const PLACEHOLDER_PATTERN = /cambiar|change_me|changeme|secret|ejemplo|example/i;
 
+// Duraciones tipo "30s", "15m", "12h", "7d"
+const DURACION = /^(\d+)(s|m|h|d)$/;
+const MS_POR_UNIDAD = { s: 1_000, m: 60_000, h: 3_600_000, d: 86_400_000 } as const;
+const duracion = (porDefecto: string) =>
+  z.string().regex(DURACION, 'Use un número seguido de s, m, h o d (ej. 15m, 7d)').default(porDefecto);
+
+/** Convierte una duración validada ("15m", "7d") a milisegundos. */
+export function duracionAMs(valor: string): number {
+  const m = DURACION.exec(valor);
+  if (!m?.[1] || !m[2]) throw new Error(`Duración inválida: ${valor}`);
+  return Number(m[1]) * MS_POR_UNIDAD[m[2] as keyof typeof MS_POR_UNIDAD];
+}
+
 const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -29,8 +42,8 @@ const envSchema = z
     // Autenticación (sin valores por defecto: deben venir del entorno)
     JWT_SECRET: z.string().min(32, 'JWT_SECRET debe tener al menos 32 caracteres'),
     JWT_REFRESH_SECRET: z.string().min(32, 'JWT_REFRESH_SECRET debe tener al menos 32 caracteres'),
-    JWT_ACCESS_EXPIRES_IN: z.string().default('15m'),
-    JWT_REFRESH_EXPIRES_IN: z.string().default('7d'),
+    JWT_ACCESS_EXPIRES_IN: duracion('15m'),
+    JWT_REFRESH_EXPIRES_IN: duracion('7d'),
 
     // HTTP / CORS (en producción Nginx sirve frontend y API en el mismo dominio)
     CORS_ORIGIN: z.string().min(1).default('http://localhost:5173'),

@@ -1,13 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { establecerToken, registrarExpiracion, renovarSesion, solicitar } from '../api/cliente';
 import { USUARIO_DEMO } from '../data/demo';
-import type { LoginSolicitud, SesionRespuesta, UsuarioSesion } from '../types';
+import type { CodigoEmpresa, LoginSolicitud, SesionRespuesta, UsuarioSesion } from '../types';
 
 /**
- * Modo demo: activo en `npm run dev` mientras el backend no tenga /api/auth.
- * Se desactiva con VITE_MODO_DEMO=false y nunca aplica en el build de producción.
+ * Modo demo (datos de Stitch, sin backend): solo en `npm run dev` y solo si VITE_MODO_DEMO=true.
+ * Nunca aplica en el build de producción.
  */
-export const MODO_DEMO = import.meta.env.DEV && import.meta.env.VITE_MODO_DEMO !== 'false';
+export const MODO_DEMO = import.meta.env.DEV && import.meta.env.VITE_MODO_DEMO === 'true';
 
 const CLAVE_DEMO = 'intranet.sesion-demo';
 
@@ -16,6 +16,7 @@ interface ValorAuth {
   tokenAcceso: string | null;
   cargando: boolean;
   iniciarSesion: (datos: LoginSolicitud) => Promise<void>;
+  cambiarEmpresa: (empresa: CodigoEmpresa) => Promise<void>;
   cerrarSesion: () => Promise<void>;
 }
 
@@ -58,6 +59,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (MODO_DEMO) {
         const sesion: SesionRespuesta = {
           accessToken: 'demo',
+          expiraEn: 86_400,
           usuario: { ...USUARIO_DEMO, empresaActiva: datos.empresa },
         };
         sessionStorage.setItem(CLAVE_DEMO, JSON.stringify(sesion));
@@ -65,6 +67,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
       const sesion = await solicitar<SesionRespuesta>('/auth/login', { method: 'POST', json: datos });
+      aplicarSesion(sesion);
+    },
+    [aplicarSesion],
+  );
+
+  const cambiarEmpresa = useCallback(
+    async (empresa: CodigoEmpresa) => {
+      if (MODO_DEMO) {
+        const guardada = sessionStorage.getItem(CLAVE_DEMO);
+        if (!guardada) return;
+        const actual = JSON.parse(guardada) as SesionRespuesta;
+        const sesion: SesionRespuesta = { ...actual, usuario: { ...actual.usuario, empresaActiva: empresa } };
+        sessionStorage.setItem(CLAVE_DEMO, JSON.stringify(sesion));
+        aplicarSesion(sesion);
+        return;
+      }
+      const sesion = await solicitar<SesionRespuesta>('/auth/empresa', { method: 'POST', json: { empresa } });
       aplicarSesion(sesion);
     },
     [aplicarSesion],
@@ -84,8 +103,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [aplicarSesion]);
 
   const valor = useMemo(
-    () => ({ usuario, tokenAcceso, cargando, iniciarSesion, cerrarSesion }),
-    [usuario, tokenAcceso, cargando, iniciarSesion, cerrarSesion],
+    () => ({ usuario, tokenAcceso, cargando, iniciarSesion, cambiarEmpresa, cerrarSesion }),
+    [usuario, tokenAcceso, cargando, iniciarSesion, cambiarEmpresa, cerrarSesion],
   );
 
   return <AuthContext.Provider value={valor}>{children}</AuthContext.Provider>;

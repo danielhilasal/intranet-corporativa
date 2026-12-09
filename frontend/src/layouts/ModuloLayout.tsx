@@ -94,7 +94,7 @@ export function ModuloLayout({ departamento, opciones, placeholderBusqueda, chil
             <div className="flex items-center justify-between gap-gutter-sm border-t border-outline-variant px-gutter-sm pt-gutter-xs">
               <div className="flex min-w-0 flex-col">
                 <span className="font-label text-label-md text-on-surface">{usuario.nombreCompleto}</span>
-                <span className="font-mono text-mono-sm text-on-surface-variant">{usuario.codigoEmpleado}</span>
+                <span className="font-mono text-mono-sm text-on-surface-variant">{usuario.codigoEmpleado ?? usuario.usuario}</span>
               </div>
               <button
                 type="button"

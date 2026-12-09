@@ -1,89 +1,157 @@
-import { useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { solicitar } from '../api/cliente';
 import { Boton } from '../components/Boton';
 import { CampoBusqueda } from '../components/CampoBusqueda';
 import { Icono } from '../components/Icono';
 import { Insignia } from '../components/Insignia';
-import { CATALOGO_PERMISOS, COLABORADORES, EMPRESAS } from '../data/demo';
-import type { CodigoEmpresa, ColaboradorPermisos, DepartamentoPermisos, NivelPermiso } from '../types';
+import { MODO_DEMO } from '../context/AuthContext';
+import { AREAS, EMPRESAS } from '../data/demo';
+import type { CodigoEmpresa, ColaboradorPermisos, DepartamentoPortal, NivelPermiso, PermisosColaborador } from '../types';
 
-const AREAS_NUEVO_DEPTO = ['Producción', 'Comercial y Logística', 'Administración'];
 const OPCIONES_NIVEL: { valor: NivelPermiso; texto: string }[] = [
-  { valor: 'total', texto: 'Acceso total' },
+  { valor: 'ninguno', texto: 'Sin acceso (oculto)' },
   { valor: 'lectura', texto: 'Solo lectura' },
-  { valor: 'ninguno', texto: 'Denegar acceso' },
+  { valor: 'total', texto: 'Acceso total' },
 ];
 
+type Aviso = { tono: 'exito' | 'error'; texto: string };
+type Borrador = Record<string, NivelPermiso>;
+
+const mensajeDe = (e: unknown, porDefecto: string) => (e instanceof Error ? e.message : porDefecto);
+
 /**
- * Pantalla Stitch "Administrador de Permisos": colaboradores (izquierda) y
- * permisos jerárquicos Empresa → Departamento → Módulo (derecha).
- * PENDIENTE: el backend aún no tiene empresas ni permisos por módulo; los cambios son locales.
+ * Pantalla Stitch "Administrador de Permisos": colaboradores (izquierda) y, por empresa,
+ * el nivel de acceso a cada módulo del portal (derecha). Sin permiso = el módulo no se muestra.
+ * API: /api/users (solo rol ADMIN).
  */
 export function AdminPermisos() {
-  const [colaboradores, setColaboradores] = useState(COLABORADORES);
-  const [seleccionadoId, setSeleccionadoId] = useState(COLABORADORES[0]?.id ?? '');
+  const [empresaVista, setEmpresaVista] = useState<CodigoEmpresa>('TSA');
+  const [colaboradores, setColaboradores] = useState<ColaboradorPermisos[]>([]);
+  const [cargandoLista, setCargandoLista] = useState(true);
   const [busqueda, setBusqueda] = useState('');
-  const [empresaActiva, setEmpresaActiva] = useState<CodigoEmpresa>('TSA');
-  const [catalogo, setCatalogo] = useState(CATALOGO_PERMISOS);
-  const [expandidos, setExpandidos] = useState<Set<string>>(() => new Set(['TSA-Hilados', 'TSA-Control de Calidad', 'EXP-Embarques']));
-  const [formDeptoAbierto, setFormDeptoAbierto] = useState(false);
-  const [aviso, setAviso] = useState<string | null>(null);
+  const [seleccionadoId, setSeleccionadoId] = useState<string | null>(null);
+  const [permisos, setPermisos] = useState<PermisosColaborador | null>(null);
+  const [borrador, setBorrador] = useState<Borrador>({});
+  const [cargandoPermisos, setCargandoPermisos] = useState(false);
+  const [guardando, setGuardando] = useState(false);
+  const [aviso, setAviso] = useState<Aviso | null>(null);
+  const [versionLista, setVersionLista] = useState(0);
+
+  // Lista de colaboradores (los contadores de módulos dependen de la empresa vista).
+  useEffect(() => {
+    if (MODO_DEMO) return;
+    let vigente = true;
+    setCargandoLista(true);
+    solicitar<ColaboradorPermisos[]>(`/users?empresa=${empresaVista}`)
+      .then((lista) => {
+        if (!vigente) return;
+        setColaboradores(lista);
+        setSeleccionadoId((actual) => actual ?? lista[0]?.id ?? null);
+      })
+      .catch((e: unknown) => vigente && setAviso({ tono: 'error', texto: mensajeDe(e, 'No se pudo cargar la lista.') }))
+      .finally(() => vigente && setCargandoLista(false));
+    return () => {
+      vigente = false;
+    };
+  }, [empresaVista, versionLista]);
+
+  const cargarPermisos = useCallback(async (id: string, empresa: CodigoEmpresa) => {
+    setCargandoPermisos(true);
+    try {
+      const datos = await solicitar<PermisosColaborador>(`/users/${id}/permisos?empresa=${empresa}`);
+      setPermisos(datos);
+      setBorrador(Object.fromEntries(datos.modulos.map((m) => [m.id, m.nivel])));
+    } catch (e) {
+      setPermisos(null);
+      setAviso({ tono: 'error', texto: mensajeDe(e, 'No se pudieron cargar los permisos.') });
+    } finally {
+      setCargandoPermisos(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (seleccionadoId) void cargarPermisos(seleccionadoId, empresaVista);
+  }, [seleccionadoId, empresaVista, cargarPermisos]);
+
+  const cambios = useMemo(
+    () => (permisos?.modulos ?? []).filter((m) => borrador[m.id] && borrador[m.id] !== m.nivel).map((m) => ({ modulo: m.id, nivel: borrador[m.id] as NivelPermiso })),
+    [permisos, borrador],
+  );
+
+  const descartarSiHayCambios = () =>
+    cambios.length === 0 || window.confirm('Hay cambios de permisos sin guardar. ¿Descartarlos?');
 
   const seleccionado = colaboradores.find((c) => c.id === seleccionadoId);
   const termino = busqueda.trim().toLowerCase();
   const filtrados = colaboradores.filter((c) => !termino || `${c.nombre} ${c.codigo}`.toLowerCase().includes(termino));
-  const departamentos = catalogo[empresaActiva];
-  const empresa = EMPRESAS.find((e) => e.codigo === empresaActiva);
+  const empresa = EMPRESAS.find((e) => e.codigo === empresaVista);
 
   const seleccionar = (c: ColaboradorPermisos) => {
+    if (c.id === seleccionadoId || !descartarSiHayCambios()) return;
+    setAviso(null);
     setSeleccionadoId(c.id);
-    setEmpresaActiva(!c.empresas.TSA && c.empresas.EXP ? 'EXP' : 'TSA');
   };
 
-  const alternarEmpresaColaborador = (codigo: CodigoEmpresa) => {
-    setColaboradores((lista) =>
-      lista.map((c) => (c.id === seleccionadoId ? { ...c, empresas: { ...c.empresas, [codigo]: !c.empresas[codigo] } } : c)),
-    );
+  const verEmpresa = (codigo: CodigoEmpresa) => {
+    if (codigo === empresaVista || !descartarSiHayCambios()) return;
+    setEmpresaVista(codigo);
   };
 
-  const actualizarDepartamento = (indice: number, cambio: (d: DepartamentoPermisos) => DepartamentoPermisos) => {
-    setCatalogo((cat) => ({ ...cat, [empresaActiva]: cat[empresaActiva].map((d, i) => (i === indice ? cambio(d) : d)) }));
+  const alternarEmpresa = async (codigo: CodigoEmpresa) => {
+    if (!seleccionado) return;
+    const habilitar = !seleccionado.empresas[codigo];
+    const nombre = EMPRESAS.find((e) => e.codigo === codigo)?.nombre ?? codigo;
+    if (!habilitar && !window.confirm(`Se quitará el acceso a ${nombre} y todos sus permisos de módulos en esa empresa. ¿Continuar?`)) return;
+
+    const empresas = Object.entries({ ...seleccionado.empresas, [codigo]: habilitar })
+      .filter(([, activa]) => activa)
+      .map(([c]) => c);
+    try {
+      await solicitar(`/users/${seleccionado.id}/empresas`, { method: 'PUT', json: { empresas } });
+      setAviso({ tono: 'exito', texto: `${habilitar ? 'Habilitado' : 'Quitado'} el acceso a ${nombre} para ${seleccionado.nombre}.` });
+      setVersionLista((v) => v + 1);
+      await cargarPermisos(seleccionado.id, empresaVista);
+    } catch (e) {
+      setAviso({ tono: 'error', texto: mensajeDe(e, 'No se pudo actualizar la empresa.') });
+    }
   };
 
-  const alternarExpandido = (clave: string, forzar?: boolean) => {
-    setExpandidos((s) => {
-      const nuevo = new Set(s);
-      if (forzar ?? !nuevo.has(clave)) nuevo.add(clave);
-      else nuevo.delete(clave);
+  const guardar = async () => {
+    if (!seleccionado || cambios.length === 0) return;
+    setGuardando(true);
+    try {
+      const datos = await solicitar<PermisosColaborador>(`/users/${seleccionado.id}/permisos`, {
+        method: 'PUT',
+        json: { empresa: empresaVista, permisos: cambios },
+      });
+      setPermisos(datos);
+      setBorrador(Object.fromEntries(datos.modulos.map((m) => [m.id, m.nivel])));
+      setAviso({ tono: 'exito', texto: `Permisos de ${seleccionado.nombre} guardados (${cambios.length} cambio${cambios.length === 1 ? '' : 's'}). Se aplican de inmediato.` });
+      setVersionLista((v) => v + 1);
+    } catch (e) {
+      setAviso({ tono: 'error', texto: mensajeDe(e, 'No se pudieron guardar los permisos.') });
+    } finally {
+      setGuardando(false);
+    }
+  };
+
+  const fijarArea = (area: string, nivel: NivelPermiso) => {
+    setBorrador((b) => {
+      const nuevo = { ...b };
+      for (const m of permisos?.modulos ?? []) if (m.area === area) nuevo[m.id] = nivel;
       return nuevo;
     });
   };
 
-  const crearDepartamento = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const datos = new FormData(e.currentTarget);
-    const nombre = String(datos.get('nombre') ?? '').trim();
-    if (!nombre) return;
-    const area = String(datos.get('area') ?? AREAS_NUEVO_DEPTO[0]);
-    setCatalogo((cat) => ({
-      ...cat,
-      [empresaActiva]: [{ nombre, area, habilitado: true, modulos: [{ nombre: 'Panel General', nivel: 'total' }] }, ...cat[empresaActiva]],
-    }));
-    alternarExpandido(`${empresaActiva}-${nombre}`, true);
-    setFormDeptoAbierto(false);
-    setAviso(`Departamento «${nombre}» creado.`);
-  };
+  if (MODO_DEMO) {
+    return (
+      <p className="rounded-md border border-outline-variant bg-surface-container-lowest p-gutter-lg text-center text-body-md text-on-surface-variant">
+        El Administrador de Permisos necesita el backend. Quita VITE_MODO_DEMO=true y levanta la API.
+      </p>
+    );
+  }
 
-  const agregarModulo = (e: FormEvent<HTMLFormElement>, indice: number) => {
-    e.preventDefault();
-    const formulario = e.currentTarget;
-    const datos = new FormData(formulario);
-    const nombre = String(datos.get('modulo') ?? '').trim();
-    if (!nombre) return;
-    const nivel = String(datos.get('nivel') ?? 'total') as NivelPermiso;
-    actualizarDepartamento(indice, (d) => ({ ...d, modulos: [...d.modulos, { nombre, nivel }] }));
-    formulario.reset();
-    setAviso(`Módulo «${nombre}» agregado a ${departamentos[indice]?.nombre ?? ''}.`);
-  };
+  const empresaHabilitada = permisos?.tieneAccesoEmpresa ?? false;
 
   return (
     <>
@@ -91,24 +159,31 @@ export function AdminPermisos() {
         <div className="flex flex-col gap-gutter-xs">
           <h1 className="font-headline text-display-lg-mobile text-on-surface sm:text-headline-lg">Gestión de accesos y permisos</h1>
           <p className="text-body-md text-on-surface-variant">
-            Asigna qué empresas ({EMPRESAS.map((e) => e.nombre).join(' / ')}) y qué módulos departamentales puede usar cada colaborador.
+            Por defecto ningún módulo es visible: asigna a cada colaborador las empresas y los módulos que puede usar.
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-gutter-sm">
-          <Boton variante="secundario" icono="person_add" onClick={() => setAviso('El alta de colaboradores se conectará al módulo users del backend.')}>
-            Nuevo usuario
-          </Boton>
-          <Boton icono="save" onClick={() => setAviso(`Permisos de ${seleccionado?.nombre ?? ''} listos. Modo demo: aún no se guardan en el servidor.`)}>
-            Guardar permisos
+          {cambios.length > 0 && (
+            <Boton variante="contorno" onClick={() => permisos && setBorrador(Object.fromEntries(permisos.modulos.map((m) => [m.id, m.nivel])))}>
+              Descartar
+            </Boton>
+          )}
+          <Boton icono="save" onClick={() => void guardar()} disabled={cambios.length === 0 || guardando}>
+            {guardando ? 'Guardando…' : cambios.length > 0 ? `Guardar permisos (${cambios.length})` : 'Guardar permisos'}
           </Boton>
         </div>
       </section>
 
       {aviso && (
-        <div className="flex items-center justify-between gap-gutter-sm rounded-sm border border-outline-variant bg-success-container px-gutter-md py-gutter-xs text-on-success-container" role="status">
+        <div
+          className={`flex items-center justify-between gap-gutter-sm rounded-sm border border-outline-variant px-gutter-md py-gutter-xs ${
+            aviso.tono === 'exito' ? 'bg-success-container text-on-success-container' : 'bg-error-container text-on-error-container'
+          }`}
+          role={aviso.tono === 'exito' ? 'status' : 'alert'}
+        >
           <div className="flex items-center gap-gutter-sm">
-            <Icono nombre="check_circle" />
-            <span className="text-body-md">{aviso}</span>
+            <Icono nombre={aviso.tono === 'exito' ? 'check_circle' : 'error'} />
+            <span className="text-body-md">{aviso.texto}</span>
           </div>
           <button type="button" onClick={() => setAviso(null)} className="foco min-h-11 px-gutter-xs font-label text-label-md hover:underline">
             Cerrar
@@ -121,9 +196,12 @@ export function AdminPermisos() {
         <section className="flex flex-col gap-gutter-md rounded-md border border-outline-variant bg-surface-container-lowest p-gutter-md lg:col-span-5">
           <div className="flex items-center justify-between gap-gutter-sm">
             <h2 className="font-headline text-title-lg text-on-surface">Colaboradores</h2>
-            <span className="font-label text-label-md tabular-nums text-on-surface-variant">{colaboradores.length} usuarios</span>
+            <span className="font-label text-label-md tabular-nums text-on-surface-variant">
+              {cargandoLista ? 'Cargando…' : `${colaboradores.length} usuarios`}
+            </span>
           </div>
           <CampoBusqueda etiqueta="Buscar colaborador" placeholder="Buscar por nombre o código…" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
+          <p className="text-body-sm text-on-surface-variant">Módulos visibles en {empresa?.nombreCorto ?? empresaVista}</p>
 
           <ul className="flex flex-col gap-gutter-sm md:hidden">
             {filtrados.map((c) => {
@@ -187,7 +265,9 @@ export function AdminPermisos() {
               </tbody>
             </table>
           </div>
-          {filtrados.length === 0 && <p className="text-body-sm text-on-surface-variant">Sin coincidencias para «{busqueda}».</p>}
+          {!cargandoLista && filtrados.length === 0 && (
+            <p className="text-body-sm text-on-surface-variant">{termino ? `Sin coincidencias para «${busqueda}».` : 'No hay colaboradores activos.'}</p>
+          )}
         </section>
 
         {seleccionado && (
@@ -198,7 +278,7 @@ export function AdminPermisos() {
                   <h2 className="font-headline text-headline-md text-on-surface">{seleccionado.nombre}</h2>
                   <span className="rounded-xs bg-surface-container-low px-gutter-sm py-gutter-xs font-mono text-mono-sm text-on-surface-variant">{seleccionado.codigo}</span>
                 </div>
-                <p className="text-body-sm text-on-surface-variant">{seleccionado.cargo}</p>
+                {seleccionado.cargo && <p className="text-body-sm text-on-surface-variant">{seleccionado.cargo}</p>}
               </div>
               <span className="self-start sm:self-auto">
                 <Insignia tono="exito" punto>
@@ -210,12 +290,13 @@ export function AdminPermisos() {
             {/* Paso 1: Empresa */}
             <div className="flex flex-col gap-gutter-sm">
               <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
-                <h3 className="text-title-md text-on-surface">1. Empresa autorizada</h3>
-                <span className="text-body-sm text-on-surface-variant">Habilita el ingreso y selecciona la empresa a configurar</span>
+                <h3 className="text-title-md text-on-surface">1. Empresas autorizadas</h3>
+                <span className="text-body-sm text-on-surface-variant">La casilla habilita el ingreso; la tarjeta elige qué empresa configurar</span>
               </div>
               <div className="grid grid-cols-1 gap-gutter-md sm:grid-cols-2">
                 {EMPRESAS.map((emp) => {
-                  const activa = emp.codigo === empresaActiva;
+                  const activa = emp.codigo === empresaVista;
+                  const habilitada = seleccionado.empresas[emp.codigo] ?? false;
                   return (
                     <div
                       key={emp.codigo}
@@ -223,16 +304,18 @@ export function AdminPermisos() {
                         activa ? 'border-2 border-primary bg-primary-tint/50' : 'border border-outline-variant bg-surface-container-low hover:border-primary'
                       }`}
                     >
-                      <button type="button" onClick={() => setEmpresaActiva(emp.codigo)} aria-pressed={activa} className="foco flex min-h-11 flex-1 flex-col gap-gutter-xs rounded-xs text-left">
+                      <button type="button" onClick={() => verEmpresa(emp.codigo)} aria-pressed={activa} className="foco flex min-h-11 flex-1 flex-col gap-gutter-xs rounded-xs text-left">
                         <span className={`font-label text-label-lg ${activa ? 'text-primary' : 'text-on-surface'}`}>{emp.nombre}</span>
-                        <span className="text-body-sm text-on-surface-variant">{activa ? 'Configurando' : 'Clic para configurar'}</span>
+                        <span className="text-body-sm text-on-surface-variant">
+                          {habilitada ? 'Con acceso' : 'Sin acceso'} · {activa ? 'Configurando' : 'Clic para configurar'}
+                        </span>
                       </button>
                       <label className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center">
                         <input
                           type="checkbox"
-                          checked={seleccionado.empresas[emp.codigo]}
-                          onChange={() => alternarEmpresaColaborador(emp.codigo)}
-                          aria-label={`Habilitar ${emp.nombre}`}
+                          checked={habilitada}
+                          onChange={() => void alternarEmpresa(emp.codigo)}
+                          aria-label={`Acceso a ${emp.nombre}`}
                           className="foco h-5 w-5 rounded-xs border-outline-variant bg-surface-container-lowest text-primary focus:ring-primary"
                         />
                       </label>
@@ -242,61 +325,38 @@ export function AdminPermisos() {
               </div>
             </div>
 
-            {/* Pasos 2 y 3: Departamentos y Módulos */}
+            {/* Paso 2: Módulos por área */}
             <div className="flex flex-col gap-gutter-md">
-              <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
-                <div>
-                  <h3 className="text-title-md text-on-surface">2. Departamentos y 3. Módulos</h3>
-                  <p className="text-body-sm text-on-surface-variant">Configurando permisos para {empresa?.nombre}</p>
-                </div>
-                <Boton variante="contorno" icono="add" onClick={() => setFormDeptoAbierto((v) => !v)} aria-expanded={formDeptoAbierto}>
-                  Nuevo departamento
-                </Boton>
+              <div>
+                <h3 className="text-title-md text-on-surface">2. Módulos del portal</h3>
+                <p className="text-body-sm text-on-surface-variant">Configurando permisos para {empresa?.nombre}</p>
               </div>
 
-              {formDeptoAbierto && (
-                <form onSubmit={crearDepartamento} className="grid grid-cols-1 items-end gap-gutter-sm rounded-sm border border-outline-variant bg-surface-container-low p-gutter-md sm:grid-cols-12">
-                  <label className="flex flex-col gap-gutter-xs sm:col-span-5">
-                    <span className="font-label text-label-md text-on-surface">Nombre del departamento</span>
-                    <input name="nombre" type="text" required placeholder="Ej. Laboratorio Textil" className="campo" />
-                  </label>
-                  <label className="flex flex-col gap-gutter-xs sm:col-span-4">
-                    <span className="font-label text-label-md text-on-surface">Macro-área</span>
-                    <select name="area" className="campo">
-                      {AREAS_NUEVO_DEPTO.map((a) => (
-                        <option key={a}>{a}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <div className="flex items-center gap-gutter-xs sm:col-span-3">
-                    <Boton type="submit" anchoCompleto>
-                      Crear
-                    </Boton>
-                    <Boton variante="contorno" onClick={() => setFormDeptoAbierto(false)}>
-                      Cancelar
-                    </Boton>
-                  </div>
-                </form>
+              {cargandoPermisos && <p className="text-body-md text-on-surface-variant" role="status">Cargando permisos…</p>}
+
+              {!cargandoPermisos && permisos && !empresaHabilitada && (
+                <p className="rounded-sm border border-outline-variant bg-warning-container/50 p-gutter-md text-body-md text-on-warning-container">
+                  {seleccionado.nombre} no tiene acceso a {empresa?.nombre}. Marca la casilla de la empresa para poder asignarle módulos.
+                </p>
               )}
 
-              <div className="flex flex-col gap-gutter-sm">
-                {departamentos.map((d, i) => (
-                  <BloqueDepartamento
-                    key={`${empresaActiva}-${d.nombre}`}
-                    departamento={d}
-                    expandido={expandidos.has(`${empresaActiva}-${d.nombre}`)}
-                    alExpandir={() => alternarExpandido(`${empresaActiva}-${d.nombre}`)}
-                    alAlternarAcceso={() => {
-                      actualizarDepartamento(i, (x) => ({ ...x, habilitado: !x.habilitado }));
-                      if (!d.habilitado) alternarExpandido(`${empresaActiva}-${d.nombre}`, true);
-                    }}
-                    alCambiarNivel={(m, nivel) =>
-                      actualizarDepartamento(i, (x) => ({ ...x, modulos: x.modulos.map((mod, j) => (j === m ? { ...mod, nivel } : mod)) }))
-                    }
-                    alAgregarModulo={(e) => agregarModulo(e, i)}
-                  />
-                ))}
-              </div>
+              {!cargandoPermisos &&
+                permisos &&
+                empresaHabilitada &&
+                AREAS.map((area) => {
+                  const lista = permisos.modulos.filter((m) => m.area === area.id);
+                  if (lista.length === 0) return null;
+                  return (
+                    <BloqueArea
+                      key={area.id}
+                      nombre={area.nombre}
+                      modulos={lista}
+                      borrador={borrador}
+                      alCambiar={(codigo, nivel) => setBorrador((b) => ({ ...b, [codigo]: nivel }))}
+                      alOcultarTodo={() => fijarArea(area.id, 'ninguno')}
+                    />
+                  );
+                })}
             </div>
           </section>
         )}
@@ -306,108 +366,65 @@ export function AdminPermisos() {
 }
 
 function resumenEmpresas(c: ColaboradorPermisos): string {
-  if (c.empresas.TSA && c.empresas.EXP) return 'TSA + Exportadora';
-  if (c.empresas.TSA) return 'Textiles San Andrés';
-  if (c.empresas.EXP) return 'Exportadora TSA';
-  return 'Sin empresa';
+  const activas = EMPRESAS.filter((e) => c.empresas[e.codigo]).map((e) => e.nombreCorto);
+  return activas.length ? activas.join(' + ') : 'Sin empresa';
 }
 
-interface BloqueDepartamentoProps {
-  departamento: DepartamentoPermisos;
-  expandido: boolean;
-  alExpandir: () => void;
-  alAlternarAcceso: () => void;
-  alCambiarNivel: (indiceModulo: number, nivel: NivelPermiso) => void;
-  alAgregarModulo: (e: FormEvent<HTMLFormElement>) => void;
+interface BloqueAreaProps {
+  nombre: string;
+  modulos: DepartamentoPortal[];
+  borrador: Borrador;
+  alCambiar: (codigo: string, nivel: NivelPermiso) => void;
+  alOcultarTodo: () => void;
 }
 
-function BloqueDepartamento({ departamento: d, expandido, alExpandir, alAlternarAcceso, alCambiarNivel, alAgregarModulo }: BloqueDepartamentoProps) {
-  const visibles = d.modulos.filter((m) => m.nivel !== 'ninguno').length;
+function BloqueArea({ nombre, modulos, borrador, alCambiar, alOcultarTodo }: BloqueAreaProps) {
+  const visibles = modulos.filter((m) => (borrador[m.id] ?? m.nivel) !== 'ninguno').length;
 
   return (
     <div className="overflow-hidden rounded-sm border border-outline-variant bg-surface-container-lowest">
       <div className="flex flex-wrap items-center justify-between gap-gutter-sm bg-surface-container-low px-gutter-md py-gutter-xs">
-        <button type="button" onClick={alExpandir} aria-expanded={expandido} className="foco flex min-h-11 items-center gap-gutter-xs rounded-xs text-left">
-          <span className={`text-title-md ${d.habilitado ? 'text-on-surface' : 'text-on-surface-variant'}`}>{d.nombre}</span>
-          <span className="text-body-sm text-on-surface-variant">· {d.area}</span>
-        </button>
-
+        <span className="text-title-md text-on-surface">{nombre}</span>
         <div className="flex flex-wrap items-center gap-gutter-sm">
-          {d.habilitado ? (
-            <span className="font-label text-label-md tabular-nums text-primary">
-              {visibles} de {d.modulos.length} visibles
-            </span>
-          ) : (
-            <Insignia tono="error">
-              <Icono nombre="visibility_off" tamano={14} />
-              Acceso denegado (oculto)
-            </Insignia>
+          <span className="font-label text-label-md tabular-nums text-primary">
+            {visibles} de {modulos.length} visibles
+          </span>
+          {visibles > 0 && (
+            <Boton variante="contorno" onClick={alOcultarTodo}>
+              Ocultar todos
+            </Boton>
           )}
-          <Boton variante={d.habilitado ? 'peligro' : 'primario'} onClick={alAlternarAcceso}>
-            {d.habilitado ? 'Denegar acceso' : 'Permitir acceso'}
-          </Boton>
-          <button
-            type="button"
-            onClick={alExpandir}
-            aria-label={`${expandido ? 'Contraer' : 'Expandir'} módulos de ${d.nombre}`}
-            className="foco inline-flex h-11 w-11 items-center justify-center text-on-surface-variant hover:text-on-surface"
-          >
-            <Icono nombre={expandido ? 'expand_less' : 'expand_more'} />
-          </button>
         </div>
       </div>
 
-      {expandido && (
-        <div className="flex flex-col gap-gutter-sm border-t border-outline-variant p-gutter-md">
-          <ul className="divide-y divide-outline-variant">
-            {d.modulos.map((m, j) => {
-              const denegado = !d.habilitado || m.nivel === 'ninguno';
-              return (
-                <li key={m.nombre} className="flex flex-wrap items-center justify-between gap-gutter-sm py-gutter-xs">
-                  <div className="flex items-center gap-gutter-sm">
-                    <span className={`text-body-md ${denegado ? 'text-on-surface-variant line-through' : 'text-on-surface'}`}>{m.nombre}</span>
-                    {denegado && <span className="text-body-sm text-error">Oculto al usuario</span>}
-                  </div>
-                  <select
-                    value={m.nivel}
-                    disabled={!d.habilitado}
-                    onChange={(e) => alCambiarNivel(j, e.target.value as NivelPermiso)}
-                    aria-label={`Permiso para módulo ${m.nombre}`}
-                    className={`campo w-auto py-1 font-label text-label-md disabled:opacity-50 ${m.nivel === 'ninguno' ? 'border-error text-error' : ''}`}
-                  >
-                    {OPCIONES_NIVEL.map((o) => (
-                      <option key={o.valor} value={o.valor}>
-                        {o.texto}
-                      </option>
-                    ))}
-                  </select>
-                </li>
-              );
-            })}
-          </ul>
-
-          <form onSubmit={alAgregarModulo} className="flex flex-col items-stretch gap-gutter-xs border-t border-outline-variant pt-gutter-sm sm:flex-row sm:items-center">
-            <input
-              name="modulo"
-              type="text"
-              required
-              placeholder={`Agregar nuevo módulo en ${d.nombre}…`}
-              aria-label={`Nombre del nuevo módulo en ${d.nombre}`}
-              className="campo flex-1 bg-surface-container-low text-body-sm"
-            />
-            <select name="nivel" aria-label="Nivel inicial del nuevo módulo" className="campo w-auto bg-surface-container-low font-label text-label-md">
-              {OPCIONES_NIVEL.map((o) => (
-                <option key={o.valor} value={o.valor}>
-                  {o.texto}
-                </option>
-              ))}
-            </select>
-            <Boton type="submit" variante="secundario" icono="add">
-              Agregar módulo
-            </Boton>
-          </form>
-        </div>
-      )}
+      <ul className="divide-y divide-outline-variant px-gutter-md">
+        {modulos.map((m) => {
+          const nivel = borrador[m.id] ?? m.nivel;
+          const cambiado = nivel !== m.nivel;
+          const oculto = nivel === 'ninguno';
+          return (
+            <li key={m.id} className="flex flex-wrap items-center justify-between gap-gutter-sm py-gutter-xs">
+              <div className="flex min-w-0 items-center gap-gutter-sm">
+                <Icono nombre={m.icono} className={oculto ? 'text-on-surface-variant' : 'text-primary'} />
+                <span className={`text-body-md ${oculto ? 'text-on-surface-variant' : 'text-on-surface'}`}>{m.nombre}</span>
+                {cambiado && <span className="font-label text-label-md text-primary">· sin guardar</span>}
+              </div>
+              <select
+                value={nivel}
+                onChange={(e) => alCambiar(m.id, e.target.value as NivelPermiso)}
+                aria-label={`Permiso para el módulo ${m.nombre}`}
+                className={`campo min-h-11 w-auto py-1 font-label text-label-md ${oculto ? 'text-on-surface-variant' : ''}`}
+              >
+                {OPCIONES_NIVEL.map((o) => (
+                  <option key={o.valor} value={o.valor}>
+                    {o.texto}
+                  </option>
+                ))}
+              </select>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }

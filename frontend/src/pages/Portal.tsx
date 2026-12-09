@@ -4,19 +4,25 @@ import { CampoBusqueda } from '../components/CampoBusqueda';
 import { Icono } from '../components/Icono';
 import { InsigniaNivel } from '../components/Insignia';
 import { useAuth } from '../context/AuthContext';
-import { AREAS, buscarEmpresa, DEPARTAMENTOS_PORTAL } from '../data/demo';
-import type { AreaOperativa, DepartamentoPortal } from '../types';
+import { useModulos } from '../context/ModulosContext';
+import { AREAS, buscarEmpresa } from '../data/demo';
+import type { AreaOperativa, CodigoEmpresa, DepartamentoPortal } from '../types';
 
 type Filtro = AreaOperativa | 'todos';
 
-/** Pantalla Stitch "Portal Intranet HILASAL": módulos por departamento según permisos. */
+/**
+ * Pantalla Stitch "Portal Intranet HILASAL": módulos por departamento según permisos.
+ * El backend solo devuelve los módulos con permiso en la empresa activa: el resto no se muestra.
+ */
 export function Portal() {
-  const { usuario } = useAuth();
+  const { usuario, cambiarEmpresa } = useAuth();
+  const { modulos, cargando, error, recargar } = useModulos();
   const [filtro, setFiltro] = useState<Filtro>('todos');
   const [busqueda, setBusqueda] = useState('');
+  const [cambiando, setCambiando] = useState(false);
+  const [errorEmpresa, setErrorEmpresa] = useState<string | null>(null);
 
-  // Solo se listan departamentos con algún acceso (los "ninguno" quedan ocultos al usuario).
-  const visibles = useMemo(() => DEPARTAMENTOS_PORTAL.filter((d) => d.nivel !== 'ninguno'), []);
+  const visibles = useMemo(() => modulos.filter((d) => d.nivel !== 'ninguno'), [modulos]);
   const totales = visibles.filter((d) => d.nivel === 'total').length;
   const lectura = visibles.filter((d) => d.nivel === 'lectura').length;
 
@@ -30,7 +36,19 @@ export function Portal() {
 
   if (!usuario) return null;
   const empresa = buscarEmpresa(usuario.empresaActiva);
-  const otrasEmpresas = usuario.empresasAutorizadas.filter((c) => c !== usuario.empresaActiva).map((c) => buscarEmpresa(c).nombre);
+  const otrasEmpresas = usuario.empresasAutorizadas.filter((c) => c !== usuario.empresaActiva);
+
+  const irAEmpresa = async (codigo: CodigoEmpresa) => {
+    setCambiando(true);
+    setErrorEmpresa(null);
+    try {
+      await cambiarEmpresa(codigo);
+    } catch (e) {
+      setErrorEmpresa(e instanceof Error ? e.message : 'No se pudo cambiar de empresa.');
+    } finally {
+      setCambiando(false);
+    }
+  };
 
   const filtros: { id: Filtro; texto: string }[] = [
     { id: 'todos', texto: `Todos (${visibles.length})` },
@@ -46,9 +64,19 @@ export function Portal() {
               <span className="h-2 w-2 rounded-full bg-success" aria-hidden="true" />
               <span className="font-label text-label-md">Sesión activa: {empresa.nombre}</span>
             </span>
-            {otrasEmpresas.length > 0 && (
-              <span className="text-body-sm text-on-surface-variant">También autorizado en {otrasEmpresas.join(', ')}</span>
-            )}
+            {otrasEmpresas.map((c) => (
+              <button
+                key={c}
+                type="button"
+                disabled={cambiando}
+                onClick={() => void irAEmpresa(c)}
+                className="foco inline-flex min-h-11 items-center gap-gutter-xs rounded-full border border-outline-variant px-gutter-sm font-label text-label-md text-primary hover:bg-surface-container-low disabled:opacity-50"
+              >
+                <Icono nombre="swap_horiz" tamano={16} />
+                Cambiar a {buscarEmpresa(c).nombreCorto}
+              </button>
+            ))}
+            {errorEmpresa && <span className="text-body-sm text-error" role="alert">{errorEmpresa}</span>}
           </div>
           <h1 className="font-headline text-display-lg-mobile text-on-surface sm:text-headline-lg">Módulos por departamento</h1>
           <p className="text-body-md text-on-surface-variant">
@@ -97,7 +125,32 @@ export function Portal() {
         </div>
       </section>
 
-      {grupos.length === 0 && (
+      {cargando && (
+        <p className="p-gutter-lg text-center text-body-md text-on-surface-variant" role="status">
+          Cargando tus módulos…
+        </p>
+      )}
+
+      {!cargando && error && (
+        <div className="flex flex-col items-center gap-gutter-sm rounded-md border border-outline-variant bg-surface-container-lowest p-gutter-lg text-center" role="alert">
+          <p className="text-body-md text-error">{error}</p>
+          <button type="button" onClick={recargar} className="foco min-h-11 px-gutter-md font-label text-label-lg text-primary hover:underline">
+            Reintentar
+          </button>
+        </div>
+      )}
+
+      {!cargando && !error && visibles.length === 0 && (
+        <div className="flex flex-col items-center gap-gutter-sm rounded-md border border-outline-variant bg-surface-container-lowest p-gutter-lg text-center">
+          <Icono nombre="lock" tamano={40} className="text-on-surface-variant" />
+          <h2 className="text-title-lg text-on-surface">Aún no tienes módulos asignados en {empresa.nombre}</h2>
+          <p className="max-w-lg text-body-md text-on-surface-variant">
+            Los módulos aparecen aquí cuando el administrador del portal te da acceso. Solicítalo a tu jefatura o al área de Sistemas.
+          </p>
+        </div>
+      )}
+
+      {!cargando && visibles.length > 0 && grupos.length === 0 && (
         <p className="rounded-md border border-outline-variant bg-surface-container-lowest p-gutter-lg text-center text-body-md text-on-surface-variant">
           Ningún departamento coincide con «{busqueda}». Si necesitas acceso a un área, solicita habilitación al administrador del portal.
         </p>

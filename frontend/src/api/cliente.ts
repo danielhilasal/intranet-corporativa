@@ -23,6 +23,11 @@ export function establecerToken(token: string | null): void {
   tokenAcceso = token;
 }
 
+/** Token vigente (lo usa Socket.io al reconectar, para no reutilizar uno vencido). */
+export function obtenerToken(): string | null {
+  return tokenAcceso;
+}
+
 /** AuthContext registra aquí qué hacer si la renovación falla (cerrar sesión). */
 export function registrarExpiracion(callback: () => void): void {
   alExpirarSesion = callback;

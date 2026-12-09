@@ -56,7 +56,7 @@ export function AppLayout() {
               </div>
               <div className="flex flex-col">
                 <span className="font-label text-label-md text-on-surface">{usuario.nombreCompleto}</span>
-                <span className="font-mono text-mono-sm text-on-surface-variant">{usuario.codigoEmpleado}</span>
+                <span className="font-mono text-mono-sm text-on-surface-variant">{usuario.codigoEmpleado ?? usuario.usuario}</span>
               </div>
             </div>
             <button

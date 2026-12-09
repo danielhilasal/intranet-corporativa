@@ -38,9 +38,10 @@ export function Login() {
       await iniciarSesion({ empresa, usuario: nombreUsuario.trim(), contrasena, recordar });
       navegar(destino, { replace: true });
     } catch (err) {
+      // 400/401/403/429 traen un mensaje claro del backend; el resto suele ser red o servidor caído.
       const texto =
-        err instanceof ErrorApi && err.estado === 401
-          ? 'Usuario o contraseña incorrectos, o sin acceso a esta empresa.'
+        err instanceof ErrorApi && err.estado >= 400 && err.estado < 500
+          ? err.message
           : 'No se pudo conectar con el portal. Verifica tu conexión (LAN/VPN) e intenta de nuevo.';
       setAviso({ tipo: 'error', texto });
     } finally {
@@ -76,7 +77,7 @@ export function Login() {
 
           {MODO_DEMO && (
             <p className="rounded-sm border border-outline-variant bg-warning-container/50 px-gutter-md py-gutter-sm text-body-sm text-on-warning-container" role="note">
-              Modo demo: cualquier usuario y contraseña ingresan con datos de ejemplo (el backend aún no tiene /api/auth).
+              Modo demo (VITE_MODO_DEMO=true): cualquier usuario y contraseña ingresan con datos de ejemplo, sin backend.
             </p>
           )}
 

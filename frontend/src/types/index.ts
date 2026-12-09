@@ -1,8 +1,11 @@
 /**
  * Interfaces compartidas del frontend.
- * RolUsuario está sincronizado con el enum RoleName de backend/prisma/schema.prisma.
- * El resto (empresas, permisos por módulo, detalle de módulos) aún NO existe en el backend:
- * son contratos propuestos a partir del diseño de Stitch y deben alinearse al crear los DTOs.
+ * Sincronizadas con el backend:
+ * - RolUsuario ↔ enum RoleName (backend/prisma/schema.prisma).
+ * - UsuarioSesion / SesionRespuesta ↔ backend/src/modules/auth/auth.schemas.ts.
+ * - DepartamentoPortal ↔ ModuloPortalDto (backend/src/modules/portal/portal.mapeo.ts).
+ * - ColaboradorPermisos / PermisosColaborador ↔ backend/src/modules/users/users.service.ts.
+ * El detalle de módulos (DetalleEntidad) aún es solo del diseño de Stitch.
  */
 
 export type RolUsuario = 'ADMIN' | 'APPROVER' | 'EMPLOYEE';
@@ -19,10 +22,11 @@ export interface Empresa {
 export interface UsuarioSesion {
   id: string;
   nombreCompleto: string;
-  codigoEmpleado: string;
-  cargo: string;
+  usuario: string;
+  codigoEmpleado: string | null;
+  cargo: string | null;
   rol: RolUsuario;
-  departmentId?: string;
+  departmentId: string | null;
   empresaActiva: CodigoEmpresa;
   empresasAutorizadas: CodigoEmpresa[];
 }
@@ -37,6 +41,8 @@ export interface LoginSolicitud {
 /** Respuesta esperada de POST /api/auth/login y POST /api/auth/refresh (refresh en cookie HttpOnly). */
 export interface SesionRespuesta {
   accessToken: string;
+  /** Segundos hasta que vence el access token. */
+  expiraEn: number;
   usuario: UsuarioSesion;
 }
 
@@ -56,16 +62,12 @@ export interface DepartamentoPortal {
   ruta?: string;
 }
 
-export interface ModuloPermiso {
-  nombre: string;
-  nivel: NivelPermiso;
-}
-
-export interface DepartamentoPermisos {
-  nombre: string;
-  area: string;
-  habilitado: boolean;
-  modulos: ModuloPermiso[];
+/** GET /api/users/:id/permisos?empresa=XXX — catálogo completo con el nivel del colaborador. */
+export interface PermisosColaborador {
+  colaboradorId: string;
+  empresa: CodigoEmpresa;
+  tieneAccesoEmpresa: boolean;
+  modulos: DepartamentoPortal[];
 }
 
 export interface ColaboradorPermisos {

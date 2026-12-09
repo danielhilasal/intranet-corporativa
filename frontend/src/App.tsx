@@ -1,4 +1,5 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
+import { RutaModulo } from './components/RutaModulo';
 import { RutaProtegida } from './components/RutaProtegida';
 import { AppLayout } from './layouts/AppLayout';
 import { KioskLayout } from './layouts/KioskLayout';
@@ -25,8 +26,13 @@ export function App() {
             <Route path="admin/permisos" element={<AdminPermisos />} />
           </Route>
         </Route>
-        <Route path="modulos/control-calidad" element={<ControlCalidad />} />
-        <Route path="modulos/tintoreria" element={<Tintoreria />} />
+        {/* Cada módulo exige permiso en la empresa activa (código = PortalModule.code) */}
+        <Route element={<RutaModulo codigo="calidad" />}>
+          <Route path="modulos/control-calidad" element={<ControlCalidad />} />
+        </Route>
+        <Route element={<RutaModulo codigo="tintoreria" />}>
+          <Route path="modulos/tintoreria" element={<Tintoreria />} />
+        </Route>
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />

@@ -1,0 +1,64 @@
+/* Fuentes del sistema de diseño, servidas desde el propio portal (sin Google Fonts: LAN/VPN). */
+@import '@fontsource/inter/latin-400.css';
+@import '@fontsource/inter/latin-600.css';
+@import '@fontsource/inter/latin-700.css';
+@import '@fontsource/space-grotesk/latin-600.css';
+@import '@fontsource/space-grotesk/latin-700.css';
+@import '@fontsource/ibm-plex-mono/latin-500.css';
+@import './styles/tokens.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * Íconos Material Symbols Outlined: subconjunto con solo los íconos que usa el portal
+ * (src/assets/fonts/). Al usar un ícono nuevo, regenerar el archivo con `npm run iconos`.
+ */
+@font-face {
+  font-family: 'Material Symbols Outlined';
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url('./assets/fonts/material-symbols-outlined.woff2') format('woff2');
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+  html.tema-claro {
+    color-scheme: light;
+  }
+}
+
+@layer components {
+  .material-symbols-outlined {
+    font-family: 'Material Symbols Outlined';
+    font-weight: normal;
+    font-style: normal;
+    line-height: 1;
+    letter-spacing: normal;
+    text-transform: none;
+    display: inline-block;
+    width: 1em;
+    height: 1em;
+    overflow: hidden;
+    white-space: nowrap;
+    word-wrap: normal;
+    direction: ltr;
+    vertical-align: middle;
+    -webkit-font-feature-settings: 'liga';
+    font-feature-settings: 'liga';
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Foco visible para teclado y control remoto de Smart TV (CLAUDE.md §3.3). */
+  .foco {
+    @apply focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/60;
+  }
+
+  .campo {
+    @apply min-h-11 w-full rounded-sm border border-outline-variant bg-surface-container-lowest px-gutter-md text-body-md text-on-surface placeholder:text-on-surface-variant/70 focus:border-primary focus:ring-1 focus:ring-primary;
+  }
+}

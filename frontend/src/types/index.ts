@@ -1,0 +1,123 @@
+/**
+ * Interfaces compartidas del frontend.
+ * RolUsuario está sincronizado con el enum RoleName de backend/prisma/schema.prisma.
+ * El resto (empresas, permisos por módulo, detalle de módulos) aún NO existe en el backend:
+ * son contratos propuestos a partir del diseño de Stitch y deben alinearse al crear los DTOs.
+ */
+
+export type RolUsuario = 'ADMIN' | 'APPROVER' | 'EMPLOYEE';
+
+export type CodigoEmpresa = 'TSA' | 'EXP';
+
+export interface Empresa {
+  codigo: CodigoEmpresa;
+  nombre: string;
+  nombreCorto: string;
+  descripcion: string;
+}
+
+export interface UsuarioSesion {
+  id: string;
+  nombreCompleto: string;
+  codigoEmpleado: string;
+  cargo: string;
+  rol: RolUsuario;
+  departmentId?: string;
+  empresaActiva: CodigoEmpresa;
+  empresasAutorizadas: CodigoEmpresa[];
+}
+
+export interface LoginSolicitud {
+  empresa: CodigoEmpresa;
+  usuario: string;
+  contrasena: string;
+  recordar: boolean;
+}
+
+/** Respuesta esperada de POST /api/auth/login y POST /api/auth/refresh (refresh en cookie HttpOnly). */
+export interface SesionRespuesta {
+  accessToken: string;
+  usuario: UsuarioSesion;
+}
+
+/** Nivel de acceso a un departamento o módulo. */
+export type NivelPermiso = 'total' | 'lectura' | 'ninguno';
+
+export type AreaOperativa = 'produccion' | 'comercial' | 'admin';
+
+export interface DepartamentoPortal {
+  id: string;
+  nombre: string;
+  descripcion: string;
+  icono: string;
+  area: AreaOperativa;
+  nivel: NivelPermiso;
+  /** Ruta interna del módulo; si no existe, el módulo aún no está construido. */
+  ruta?: string;
+}
+
+export interface ModuloPermiso {
+  nombre: string;
+  nivel: NivelPermiso;
+}
+
+export interface DepartamentoPermisos {
+  nombre: string;
+  area: string;
+  habilitado: boolean;
+  modulos: ModuloPermiso[];
+}
+
+export interface ColaboradorPermisos {
+  id: string;
+  nombre: string;
+  codigo: string;
+  cargo: string;
+  empresas: Record<CodigoEmpresa, boolean>;
+  modulosActivos: number;
+  modulosTotales: number;
+}
+
+/* ---------- Detalle de módulo (Control de Calidad, Tintorería) ---------- */
+
+export type Tono = 'exito' | 'advertencia' | 'error' | 'info';
+
+export interface OpcionModulo {
+  id: string;
+  etiqueta: string;
+  icono: string;
+}
+
+export interface ParDato {
+  etiqueta: string;
+  valor: string;
+  mono?: boolean;
+  /** Si se indica, el valor se muestra como insignia de ese tono. */
+  insignia?: Tono;
+}
+
+export interface DetalleEntidad {
+  icono: string;
+  categoria: string;
+  titulo: string;
+  codigo: string;
+  metadatos: ParDato[];
+  estado: { texto: string; tono: Tono };
+  indicadores: ParDato[];
+  pestanas: string[];
+  estadoActual: { texto: string; tono: Tono; detalle: string; metricas: ParDato[] };
+  informacion: { titulo: string; filas: ParDato[] };
+  alerta: { etiqueta: string; titulo: string; ocurrencias: string; recomendacion: string };
+  eventos: { fecha: string; texto: string; tono: Tono }[];
+  historial: { titulo: string; filas: { encabezado: string; detalle: string }[] };
+  orden: {
+    titulo: string;
+    estado: string;
+    codigo: string;
+    fecha: string;
+    descripcion: string;
+    lista: { texto: string; hecho: boolean }[];
+  };
+  insumos: { titulo: string; filas: { nombre: string; disponible: string | null }[] };
+  nota: string;
+}

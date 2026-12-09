@@ -1,0 +1,99 @@
+/*
+ * Tokens de color del sistema de diseño "HILASAL Intranet Corporativa" (Google Stitch,
+ * proyecto 16490033421785389258). Formato "R G B" para que Tailwind admita opacidad (bg-primary/50).
+ * Modo oscuro por defecto; modo claro con la clase .tema-claro en <html>.
+ * Archivo generado: si cambia la paleta en Stitch, regenerar en vez de editar a mano.
+ */
+:root {
+  --c-primary: 143 180 255; /* #8FB4FF */
+  --c-on-primary: 0 37 85; /* #002555 */
+  --c-primary-container: 27 59 111; /* #1B3B6F */
+  --c-on-primary-container: 220 231 255; /* #DCE7FF */
+  --c-primary-tint: 28 42 69; /* #1C2A45 */
+  --c-on-primary-tint: 201 219 255; /* #C9DBFF */
+  --c-secondary: 255 180 154; /* #FFB49A */
+  --c-on-secondary: 84 23 0; /* #541700 */
+  --c-secondary-container: 92 35 13; /* #5C230D */
+  --c-on-secondary-container: 255 219 207; /* #FFDBCF */
+  --c-tertiary: 244 188 146; /* #F4BC92 */
+  --c-on-tertiary: 70 34 0; /* #462200 */
+  --c-tertiary-container: 94 50 9; /* #5E3209 */
+  --c-on-tertiary-container: 255 220 195; /* #FFDCC3 */
+  --c-success: 122 216 148; /* #7AD894 */
+  --c-on-success: 0 57 21; /* #003915 */
+  --c-success-container: 14 77 34; /* #0E4D22 */
+  --c-on-success-container: 198 244 209; /* #C6F4D1 */
+  --c-warning: 255 185 105; /* #FFB969 */
+  --c-on-warning: 71 39 0; /* #472700 */
+  --c-warning-container: 99 56 0; /* #633800 */
+  --c-on-warning-container: 255 228 194; /* #FFE4C2 */
+  --c-error: 255 180 171; /* #FFB4AB */
+  --c-on-error: 105 0 5; /* #690005 */
+  --c-error-container: 140 18 22; /* #8C1216 */
+  --c-on-error-container: 255 218 214; /* #FFDAD6 */
+  --c-background: 15 18 24; /* #0F1218 */
+  --c-on-background: 230 232 240; /* #E6E8F0 */
+  --c-surface: 15 18 24; /* #0F1218 */
+  --c-surface-dim: 10 12 16; /* #0A0C10 */
+  --c-surface-bright: 38 43 54; /* #262B36 */
+  --c-surface-container-lowest: 22 26 34; /* #161A22 */
+  --c-surface-container-low: 27 32 42; /* #1B202A */
+  --c-surface-container: 33 39 52; /* #212734 */
+  --c-surface-container-high: 40 47 62; /* #282F3E */
+  --c-surface-container-highest: 48 56 73; /* #303849 */
+  --c-on-surface: 230 232 240; /* #E6E8F0 */
+  --c-surface-variant: 42 49 64; /* #2A3140 */
+  --c-on-surface-variant: 180 185 199; /* #B4B9C7 */
+  --c-outline: 140 147 164; /* #8C93A4 */
+  --c-outline-variant: 52 60 78; /* #343C4E */
+  --c-inverse-surface: 230 232 240; /* #E6E8F0 */
+  --c-inverse-on-surface: 22 26 34; /* #161A22 */
+  --c-marca-fondo: 230 232 240; /* #E6E8F0 */
+}
+
+html.tema-claro {
+  --c-primary: 0 37 85; /* #002555 */
+  --c-on-primary: 255 255 255; /* #FFFFFF */
+  --c-primary-container: 214 227 255; /* #D6E3FF (completado, validar en Stitch) */
+  --c-on-primary-container: 0 26 65; /* #001A41 (completado, validar en Stitch) */
+  --c-primary-tint: 237 240 255; /* #EDF0FF */
+  --c-on-primary-tint: 0 26 65; /* #001A41 */
+  --c-secondary: 156 67 35; /* #9C4323 (completado, validar en Stitch) */
+  --c-on-secondary: 255 255 255; /* #FFFFFF (completado, validar en Stitch) */
+  --c-secondary-container: 255 219 207; /* #FFDBCF (completado, validar en Stitch) */
+  --c-on-secondary-container: 58 11 0; /* #3A0B00 (completado, validar en Stitch) */
+  --c-tertiary: 138 81 0; /* #8A5100 (completado, validar en Stitch) */
+  --c-on-tertiary: 255 255 255; /* #FFFFFF (completado, validar en Stitch) */
+  --c-tertiary-container: 255 220 195; /* #FFDCC3 (completado, validar en Stitch) */
+  --c-on-tertiary-container: 47 21 0; /* #2F1500 (completado, validar en Stitch) */
+  --c-success: 30 122 60; /* #1E7A3C (completado, validar en Stitch) */
+  --c-on-success: 255 255 255; /* #FFFFFF (completado, validar en Stitch) */
+  --c-success-container: 211 242 220; /* #D3F2DC */
+  --c-on-success-container: 7 59 22; /* #073B16 */
+  --c-warning: 138 83 0; /* #8A5300 (completado, validar en Stitch) */
+  --c-on-warning: 255 255 255; /* #FFFFFF (completado, validar en Stitch) */
+  --c-warning-container: 255 228 194; /* #FFE4C2 */
+  --c-on-warning-container: 66 34 0; /* #422200 */
+  --c-error: 186 26 26; /* #BA1A1A (completado, validar en Stitch) */
+  --c-on-error: 255 255 255; /* #FFFFFF (completado, validar en Stitch) */
+  --c-error-container: 255 218 214; /* #FFDAD6 */
+  --c-on-error-container: 147 0 10; /* #93000A */
+  --c-background: 250 249 254; /* #FAF9FE */
+  --c-on-background: 26 27 31; /* #1A1B1F */
+  --c-surface: 250 249 254; /* #FAF9FE */
+  --c-surface-dim: 218 217 222; /* #DAD9DE (completado, validar en Stitch) */
+  --c-surface-bright: 250 249 254; /* #FAF9FE (completado, validar en Stitch) */
+  --c-surface-container-lowest: 255 255 255; /* #FFFFFF */
+  --c-surface-container-low: 244 243 248; /* #F4F3F8 */
+  --c-surface-container: 238 237 242; /* #EEEDF2 */
+  --c-surface-container-high: 232 231 236; /* #E8E7EC (completado, validar en Stitch) */
+  --c-surface-container-highest: 227 226 231; /* #E3E2E7 (completado, validar en Stitch) */
+  --c-on-surface: 26 27 31; /* #1A1B1F */
+  --c-surface-variant: 225 226 236; /* #E1E2EC (completado, validar en Stitch) */
+  --c-on-surface-variant: 67 71 79; /* #43474F */
+  --c-outline: 116 119 127; /* #74777F (completado, validar en Stitch) */
+  --c-outline-variant: 196 198 209; /* #C4C6D1 */
+  --c-inverse-surface: 47 48 54; /* #2F3036 (completado, validar en Stitch) */
+  --c-inverse-on-surface: 241 240 245; /* #F1F0F5 (completado, validar en Stitch) */
+  --c-marca-fondo: 230 232 240; /* #E6E8F0 (completado, validar en Stitch) */
+}

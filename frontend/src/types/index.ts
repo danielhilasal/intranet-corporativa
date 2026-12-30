@@ -70,6 +70,25 @@ export interface PermisosColaborador {
   modulos: DepartamentoPortal[];
 }
 
+export interface DepartamentoOpcion {
+  id: string;
+  codigo: string;
+  nombre: string;
+}
+
+/** POST /api/users — alta de colaborador (se crea sin módulos). */
+export interface NuevoUsuarioSolicitud {
+  nombreCompleto: string;
+  usuario: string;
+  codigoEmpleado: string | null;
+  cargo: string | null;
+  correo: string | null;
+  rol: RolUsuario;
+  departmentId: string | null;
+  contrasena: string;
+  empresas: CodigoEmpresa[];
+}
+
 export interface ColaboradorPermisos {
   id: string;
   nombre: string;

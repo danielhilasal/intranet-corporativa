@@ -1,7 +1,8 @@
 // Administración de acceso de colaboradores: empresas autorizadas y permisos por módulo.
-import type { PermissionLevel } from '@prisma/client';
+import bcrypt from 'bcryptjs';
+import type { PermissionLevel, RoleName } from '@prisma/client';
 import { prisma } from '../../config/prisma.js';
-import { noEncontrado, solicitudInvalida } from '../../middlewares/errorHandler.js';
+import { ErrorHttp, noEncontrado, solicitudInvalida } from '../../middlewares/errorHandler.js';
 import { areaDto, nivelDesdeDto, nivelDto, type ModuloPortalDto, type NivelDto } from '../portal/portal.mapeo.js';
 import { emitirAUsuario } from '../../sockets/index.js';
 
@@ -187,4 +188,94 @@ export async function guardarEmpresas(userId: string, codigos: string[]): Promis
 
   emitirAUsuario(userId, EVENTO_PERMISOS, { empresas: codigos });
   return Object.fromEntries(empresas.map((e) => [e.code, codigos.includes(e.code)]));
+}
+
+export async function listarDepartamentos() {
+  const departamentos = await prisma.department.findMany({
+    where: { isActive: true },
+    select: { id: true, code: true, name: true },
+    orderBy: { name: 'asc' },
+  });
+  return departamentos.map((d) => ({ id: d.id, codigo: d.code, nombre: d.name }));
+}
+
+export interface NuevoUsuario {
+  nombreCompleto: string;
+  usuario: string;
+  codigoEmpleado: string | null;
+  cargo: string | null;
+  correo: string | null;
+  rol: RoleName;
+  departmentId: string | null;
+  contrasena: string;
+  empresas: string[];
+}
+
+/**
+ * Crea un colaborador con sus empresas autorizadas. No recibe módulos: por defecto no ve ninguno
+ * hasta que se le asignen permisos.
+ */
+export async function crearUsuario(datos: NuevoUsuario): Promise<ColaboradorDto> {
+  // Mensajes claros por campo (el índice único igual protege ante altas simultáneas).
+  const repetido = await prisma.user.findFirst({
+    where: {
+      OR: [
+        { username: datos.usuario },
+        ...(datos.codigoEmpleado ? [{ employeeCode: datos.codigoEmpleado }] : []),
+        ...(datos.correo ? [{ email: datos.correo }] : []),
+      ],
+    },
+    select: { username: true, employeeCode: true, email: true },
+  });
+  if (repetido) {
+    const campo =
+      repetido.username === datos.usuario
+        ? `el usuario «${datos.usuario}»`
+        : repetido.employeeCode === datos.codigoEmpleado
+          ? `el código de empleado «${datos.codigoEmpleado}»`
+          : `el correo «${datos.correo}»`;
+    throw new ErrorHttp(409, `Ya existe un colaborador con ${campo}.`, 'DUPLICADO');
+  }
+
+  if (datos.departmentId) {
+    const depto = await prisma.department.findFirst({ where: { id: datos.departmentId, isActive: true }, select: { id: true } });
+    if (!depto) throw solicitudInvalida('El departamento seleccionado no existe.');
+  }
+
+  const empresas = await prisma.company.findMany({
+    where: { code: { in: datos.empresas }, isActive: true },
+    select: { id: true, code: true },
+  });
+  const desconocidas = datos.empresas.filter((c) => !empresas.some((e) => e.code === c));
+  if (desconocidas.length) throw solicitudInvalida(`Empresas inexistentes: ${desconocidas.join(', ')}.`);
+
+  const passwordHash = await bcrypt.hash(datos.contrasena, 12);
+  const usuario = await prisma.user.create({
+    data: {
+      username: datos.usuario,
+      employeeCode: datos.codigoEmpleado,
+      email: datos.correo,
+      fullName: datos.nombreCompleto,
+      jobTitle: datos.cargo,
+      role: datos.rol,
+      departmentId: datos.departmentId,
+      passwordHash,
+      companies: { create: empresas.map((e) => ({ companyId: e.id })) },
+    },
+    select: { id: true },
+  });
+
+  const [todas, totalModulos] = await Promise.all([
+    prisma.company.findMany({ where: { isActive: true }, select: { code: true } }),
+    prisma.portalModule.count({ where: { isActive: true } }),
+  ]);
+  return {
+    id: usuario.id,
+    nombre: datos.nombreCompleto,
+    codigo: datos.codigoEmpleado ?? datos.usuario,
+    cargo: datos.cargo ?? '',
+    empresas: Object.fromEntries(todas.map((e) => [e.code, datos.empresas.includes(e.code)])),
+    modulosActivos: 0,
+    modulosTotales: totalModulos,
+  };
 }

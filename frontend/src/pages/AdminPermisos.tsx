@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { solicitar } from '../api/cliente';
 import { Boton } from '../components/Boton';
 import { CampoBusqueda } from '../components/CampoBusqueda';
+import { FormNuevoUsuario } from '../components/FormNuevoUsuario';
 import { Icono } from '../components/Icono';
 import { Insignia } from '../components/Insignia';
 import { MODO_DEMO } from '../context/AuthContext';
@@ -36,6 +37,7 @@ export function AdminPermisos() {
   const [guardando, setGuardando] = useState(false);
   const [aviso, setAviso] = useState<Aviso | null>(null);
   const [versionLista, setVersionLista] = useState(0);
+  const [formUsuarioAbierto, setFormUsuarioAbierto] = useState(false);
 
   // Lista de colaboradores (los contadores de módulos dependen de la empresa vista).
   useEffect(() => {
@@ -135,6 +137,17 @@ export function AdminPermisos() {
     }
   };
 
+  const usuarioCreado = (c: ColaboradorPermisos, contrasena: string) => {
+    setFormUsuarioAbierto(false);
+    setColaboradores((lista) => [...lista, c].sort((a, b) => a.nombre.localeCompare(b.nombre)));
+    setSeleccionadoId(c.id);
+    setAviso({
+      tono: 'exito',
+      texto: `Colaborador ${c.nombre} creado. Contraseña inicial: ${contrasena} — anótala ahora, no se vuelve a mostrar. Asígnale sus módulos abajo.`,
+    });
+    setVersionLista((v) => v + 1);
+  };
+
   const fijarArea = (area: string, nivel: NivelPermiso) => {
     setBorrador((b) => {
       const nuevo = { ...b };
@@ -163,6 +176,14 @@ export function AdminPermisos() {
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-gutter-sm">
+          <Boton
+            variante="secundario"
+            icono="person_add"
+            onClick={() => descartarSiHayCambios() && setFormUsuarioAbierto(true)}
+            aria-expanded={formUsuarioAbierto}
+          >
+            Nuevo usuario
+          </Boton>
           {cambios.length > 0 && (
             <Boton variante="contorno" onClick={() => permisos && setBorrador(Object.fromEntries(permisos.modulos.map((m) => [m.id, m.nivel])))}>
               Descartar
@@ -189,6 +210,10 @@ export function AdminPermisos() {
             Cerrar
           </button>
         </div>
+      )}
+
+      {formUsuarioAbierto && (
+        <FormNuevoUsuario empresaInicial={empresaVista} alCrear={usuarioCreado} alCancelar={() => setFormUsuarioAbierto(false)} />
       )}
 
       <div className="grid grid-cols-1 items-start gap-gutter-lg lg:grid-cols-12">

@@ -1,7 +1,7 @@
 # Nginx que emula VM-App para el ambiente local.
-# Misma versión mayor que Ubuntu Server 24.04 (nginx 1.24) para que la configuración
+# Misma versión que VM-App en producción (Ubuntu 26.04, nginx 1.28) para que la configuración
 # se comporte igual que en producción.
-FROM nginx:1.24-alpine
+FROM nginx:1.28-alpine
 
 # openssl: para generar el certificado autofirmado la primera vez
 RUN apk add --no-cache openssl

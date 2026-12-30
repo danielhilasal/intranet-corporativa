@@ -14,9 +14,10 @@ Este documento define las convenciones técnicas, estructura de código y restri
 
 ## 1. Arquitectura General y Despliegue
 
-* **Topología:** Dos máquinas virtuales Ubuntu Server 24.04 LTS en Microsoft Hyper-V comunicadas mediante un Virtual Switch Privado (`10.10.10.0/24`).
-  * `VM-DB` (`10.10.10.10`): PostgreSQL 16 + PgBouncer (puerto `6432`).
-  * `VM-App` (`10.10.10.20`): Nginx (Proxy inverso HTTPS en puerto `443` + servidor de archivos estáticos SPA) + Node.js 20 LTS (API REST + Socket.io en puerto `3000`).
+* **Topología:** Dos máquinas virtuales Ubuntu Server 26.04 LTS en Microsoft Hyper-V comunicadas mediante un Virtual Switch Privado (`10.10.10.0/24`).
+  * `VM-DB` (`vmdb`, LAN `192.10.10.145`, privada `10.10.10.2`): PostgreSQL 17 + PgBouncer (puerto `6432`). Solo escucha en `localhost` y `10.10.10.2`; ufw permite 5432/6432 únicamente desde VM-App.
+  * `VM-App` (`appsrv`, LAN `192.10.10.181`, privada `10.10.10.1`): Nginx (Proxy inverso HTTPS en puerto `443` + servidor de archivos estáticos SPA) + Node.js 22 con PM2 (API REST + Socket.io en `127.0.0.1:3000`). URL: `https://192.10.10.181` (`hilasal.internal`).
+  * Despliegue: `infra/hyperv/desplegar-app.sh` (ver `docs/estado-proyecto.md`).
 * **Entorno Local:** Docker Compose levanta PostgreSQL (`5432`), PgBouncer (`6432`) y Nginx (`80/443`, misma configuración de producción) replicando la infraestructura. Node.js corre en la PC (`npm run dev`).
 
 ---
@@ -24,7 +25,7 @@ Este documento define las convenciones técnicas, estructura de código y restri
 ## 2. Reglas del Backend (Node.js + TypeScript)
 
 ### Stack y Herramientas
-* **Runtime:** Node.js 20 LTS con TypeScript en modo estricto (`"strict": true`, prohibido el uso de `any`).
+* **Runtime:** Node.js 20+ (producción: 22) con TypeScript en modo estricto (`"strict": true`, prohibido el uso de `any`).
 * **Framework HTTP:** Express.js.
 * **Tiempo Real:** Socket.io (integrado sobre el mismo servidor HTTP de Express).
 * **ORM:** Prisma ORM conectado a PgBouncer (`DATABASE_URL` con `?pgbouncer=true`) y conexión directa (`DIRECT_URL`) exclusivamente para migraciones.

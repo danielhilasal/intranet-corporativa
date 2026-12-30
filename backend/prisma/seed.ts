@@ -11,7 +11,6 @@
 //    de desarrollo. Nunca usar estos usuarios en producción.
 
 import {
-  ModuleArea,
   PermissionLevel,
   PrismaClient,
   RoleName,
@@ -19,6 +18,7 @@ import {
   NotificationType,
 } from '@prisma/client';
 import bcrypt from 'bcryptjs';
+import { EMPRESAS, MODULOS, sembrarCatalogo } from './catalogo';
 
 const prisma = new PrismaClient();
 
@@ -41,28 +41,9 @@ async function main(): Promise<void> {
   const password = process.env.SEED_PASSWORD ?? DEV_DEFAULT_PASSWORD;
   const passwordHash = await bcrypt.hash(password, 10);
 
-  // 1. Departamentos (clave natural: code)
-  const departments = [
-    { code: 'TI', name: 'Tecnología de la Información' },
-    { code: 'RRHH', name: 'Recursos Humanos' },
-    { code: 'FIN', name: 'Finanzas y Contabilidad' },
-  ] as const;
-
-  const dept: Record<string, string> = {};
-  for (const d of departments) {
-    const row = await prisma.department.upsert({
-      where: { code: d.code },
-      update: { name: d.name, isActive: true },
-      create: { code: d.code, name: d.name },
-    });
-    dept[d.code] = row.id;
-  }
-
-  const deptId = (code: string): string => {
-    const id = dept[code];
-    if (!id) throw new Error(`Departamento no encontrado: ${code}`);
-    return id;
-  };
+  // 1. Catálogo base: departamentos, empresas y módulos del portal (prisma/catalogo.ts)
+  const ids = await sembrarCatalogo(prisma);
+  const deptId = ids.departamento;
 
   // 2. Usuarios con jerarquía (clave natural: email)
   const admin = await prisma.user.upsert({
@@ -128,48 +109,7 @@ async function main(): Promise<void> {
     },
   });
 
-  // 2b. Empresas, catálogo de módulos del portal y permisos de prueba
-  const empresas = [
-    { code: 'TSA', name: 'Textiles San Andrés, S.A. de C.V.', shortName: 'Textiles San Andrés', description: 'Planta textil' },
-    { code: 'EXP', name: 'Exportadora TSA, S.A. de C.V.', shortName: 'Exportadora TSA', description: 'Comercio exterior y embarques' },
-  ] as const;
-  const empresaId: Record<string, string> = {};
-  for (const e of empresas) {
-    const row = await prisma.company.upsert({
-      where: { code: e.code },
-      update: { name: e.name, shortName: e.shortName, description: e.description },
-      create: e,
-    });
-    empresaId[e.code] = row.id;
-  }
-
-  // Mismo catálogo que muestra el diseño de Stitch (Portal de Departamentos).
-  const { PRODUCCION, COMERCIAL, ADMINISTRACION } = ModuleArea;
-  const modulos = [
-    { code: 'hilados', name: 'Hilados', description: 'Control de husos, títulos y lotes de algodón.', icon: 'spool', area: PRODUCCION },
-    { code: 'tejidos', name: 'Tejidos', description: 'Órdenes de telar y eficiencia de tejido.', icon: 'texture', area: PRODUCCION },
-    { code: 'tintoreria', name: 'Tintorería', description: 'Recetas de teñido, colorimetría y tinas.', icon: 'palette', area: PRODUCCION, route: '/modulos/tintoreria' },
-    { code: 'estampado', name: 'Estampado', description: 'Diseños de colección, pantallas y turnos.', icon: 'layers', area: PRODUCCION },
-    { code: 'costureria', name: 'Costurería', description: 'Líneas de costura, ruedos y productividad.', icon: 'content_cut', area: PRODUCCION },
-    { code: 'calidad', name: 'Control de Calidad', description: 'Inspección de lote, OEKO-TEX y defectos.', icon: 'verified', area: PRODUCCION, route: '/modulos/control-calidad' },
-    { code: 'confecciones', name: 'Módulo y Confecciones', description: 'Ensamble de batas, sets y confección especial.', icon: 'checkroom', area: PRODUCCION },
-    { code: 'empaque', name: 'Empaque Especial', description: 'Etiquetado retail, kits y empaque export.', icon: 'inventory_2', area: PRODUCCION },
-    { code: 'bodega', name: 'Bodega', description: 'Inventarios de materia prima y producto terminado.', icon: 'warehouse', area: COMERCIAL },
-    { code: 'ventas', name: 'Ventas', description: 'Pedidos locales, salas de venta y clientes.', icon: 'storefront', area: COMERCIAL },
-    { code: 'embarques', name: 'Embarques', description: 'Despachos, contenedores y aduanas TSA.', icon: 'local_shipping', area: COMERCIAL },
-    { code: 'compras', name: 'Compras', description: 'Requisiciones, proveedores e insumos.', icon: 'shopping_cart', area: ADMINISTRACION },
-    { code: 'rrhh', name: 'RRHH', description: 'Boletas, permisos, turnos y comunicados.', icon: 'groups', area: ADMINISTRACION },
-    { code: 'ecologia', name: 'Ecología', description: 'Tratamiento de agua y metas sostenibles.', icon: 'eco', area: ADMINISTRACION },
-    { code: 'seguridad', name: 'Seguridad Industrial', description: 'Protocolos de planta, EPP e incidentes.', icon: 'health_and_safety', area: ADMINISTRACION },
-    { code: 'mantenimiento', name: 'Mantenimiento', description: 'Órdenes preventivas y maquinaria textil.', icon: 'build', area: ADMINISTRACION },
-  ];
-  const moduloId: Record<string, string> = {};
-  for (const [orden, m] of modulos.entries()) {
-    const datos = { ...m, route: m.route ?? null, sortOrder: (orden + 1) * 10 };
-    const row = await prisma.portalModule.upsert({ where: { code: m.code }, update: datos, create: datos });
-    moduloId[m.code] = row.id;
-  }
-
+  // 2b. Accesos y permisos de prueba
   // Empresas autorizadas por usuario
   const accesoEmpresas: [string, string[]][] = [
     [admin.id, ['TSA', 'EXP']],
@@ -178,7 +118,7 @@ async function main(): Promise<void> {
     [employee.id, ['TSA']],
   ];
   await prisma.userCompany.createMany({
-    data: accesoEmpresas.flatMap(([userId, codigos]) => codigos.map((c) => ({ userId, companyId: empresaId[c]! }))),
+    data: accesoEmpresas.flatMap(([userId, codigos]) => codigos.map((c) => ({ userId, companyId: ids.empresa(c) }))),
     skipDuplicates: true,
   });
 
@@ -198,8 +138,8 @@ async function main(): Promise<void> {
   await prisma.modulePermission.createMany({
     data: permisos.map(([userId, emp, modulo, level]) => ({
       userId,
-      companyId: empresaId[emp]!,
-      moduleId: moduloId[modulo]!,
+      companyId: ids.empresa(emp),
+      moduleId: ids.modulo(modulo),
       level,
       grantedById: admin.id,
     })),
@@ -321,7 +261,7 @@ async function main(): Promise<void> {
 
   console.log('Seed completado:');
   console.log('- Departamentos: TI, RRHH, FIN');
-  console.log('- Empresas: TSA, EXP · Módulos del portal: ' + modulos.length);
+  console.log(`- Empresas: ${EMPRESAS.map((e) => e.code).join(', ')} · Módulos del portal: ${MODULOS.length}`);
   console.log('- Usuarios de prueba (login: usuario o código + empresa; clave: SEED_PASSWORD o la de desarrollo):');
   console.log('  * admin        / EMP-0001  TSA, EXP  sin módulos (solo Administrador de Permisos)');
   console.log('  * jefe.ti      / EMP-0002  TSA: Calidad, Tintorería, Mantenimiento · EXP: Embarques');

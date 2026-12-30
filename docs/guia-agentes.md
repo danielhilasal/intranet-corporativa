@@ -50,8 +50,9 @@ Los agentes deben respetar el propósito de cada archivo y no duplicar ni contra
 | `docker-compose.yml` | **Base de datos local.** Levanta PostgreSQL (`5432`) y PgBouncer (`6432`) en Docker. | Usar exclusivamente en desarrollo local; no modificar puertos sin actualizar `.env.example`. |
 | `.env.example` | **Contrato de configuración.** Documenta `DATABASE_URL` (`6432`) y `DIRECT_URL` (`5432`). | Todo nuevo secreto o variable debe agregarse aquí y validarse con Zod en `src/config/env.ts`. |
 | `infra/nginx/intranet-nginx-v2.conf` | **Proxy inverso y servidor SPA.** Enruta `/` (frontend), `/api/` (Node) y `/socket.io/` sobre HTTPS (`443`). | El frontend debe consumir rutas relativas (`/api`, `/socket.io`) para encajar con este archivo. |
-| `infra/hyperv/setup-db.sh` | **Script de producción (`VM-DB`).** Instala y optimiza PostgreSQL 16 y PgBouncer en Ubuntu 24.04. | No ejecutar en local; solo para aprovisionar la VM de base de datos en Hyper-V. |
-| `infra/hyperv/setup-app.sh` | **Script de producción (`VM-App`).** Instala Node.js 20, PM2 y Nginx en Ubuntu 24.04. | Mantener alineado con los directorios de despliegue (`/var/www/intranet`). |
+| `infra/hyperv/setup-db.sh` | **Script de producción (`VM-DB`, 10.10.10.2).** Configura PostgreSQL 17, PgBouncer y ufw en Ubuntu 26.04 (idempotente). | No ejecutar en local; solo para aprovisionar la VM de base de datos en Hyper-V. |
+| `infra/hyperv/setup-app.sh` | **Script de producción (`VM-App`, 10.10.10.1).** Node.js 22, PM2, Nginx, certificado y ufw en Ubuntu 26.04. | Mantener alineado con los directorios de despliegue (`/var/www/intranet-backend`, `/var/www/intranet-frontend/dist`). |
+| `infra/hyperv/desplegar-app.sh` | **Despliegue en `VM-App`.** Copia backend y frontend, `npm ci`, build, `migrate deploy` y recarga PM2. | Se ejecuta en cada actualización; conserva `.env`, `node_modules` y `uploads`. |
 
 ---
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Script de aprovisionamiento para VM-App (Hyper-V - Ubuntu Server 24.04 LTS)
+# Script de aprovisionamiento para VM-App (Hyper-V - Ubuntu Server 26.04 LTS)
+# VM-App: 192.10.10.181 (LAN/VPN) · 10.10.10.1 (switch privado hacia VM-DB 10.10.10.2)
 # Arquitectura: Intranet Corporativa (120 usuarios) - Node.js + PM2 + Nginx
 # ==============================================================================
 set -euo pipefail
@@ -10,20 +11,25 @@ APP_USER="intranet"
 APP_DIR="/var/www/intranet-backend"
 UPLOADS_DIR="/var/data/intranet-uploads"
 APP_PORT="3000"
-DOMAIN_OR_IP="intranet.empresa.local"
-LAN_IP="192.168.1.50"                     # IP de VM-App en la LAN de usuarios (para el certificado)
+DOMAIN_OR_IP="hilasal.internal"
+LAN_IP="192.10.10.181"                    # IP de VM-App en la LAN de usuarios (para el certificado)
 FRONTEND_DIR="/var/www/intranet-frontend"
 FRONTEND_DIST_DIR="${FRONTEND_DIR}/dist"   # Debe coincidir con root en intranet-nginx-v2.conf
-NODE_MAJOR="20"
+NODE_MAJOR="22"
+ACTUALIZAR_SO="${ACTUALIZAR_SO:-1}"       # 0 = no ejecutar apt-get upgrade
 
 echo ">>> [1/6] Actualizando sistema e instalando utilidades base..."
-sudo apt-get update -y && sudo apt-get upgrade -y
-sudo apt-get install -y curl git build-essential ufw nginx openssl
+export DEBIAN_FRONTEND=noninteractive
+sudo apt-get update -y
+if [[ "${ACTUALIZAR_SO}" == "1" ]]; then sudo -E apt-get upgrade -y; fi
+sudo -E apt-get install -y curl git build-essential ufw nginx openssl rsync
 
 echo ">>> [2/6] Instalando Node.js ${NODE_MAJOR}.x LTS y PM2..."
-curl -fsSL https://deb.nodesource.com/setup_${NODE_MAJOR}.x | sudo -E bash -
-sudo apt-get install -y nodejs
-sudo npm install -g pm2
+if ! node -v 2>/dev/null | grep -q "^v${NODE_MAJOR}\."; then
+    curl -fsSL https://deb.nodesource.com/setup_${NODE_MAJOR}.x | sudo -E bash -
+    sudo apt-get install -y nodejs
+fi
+command -v pm2 >/dev/null || sudo npm install -g pm2
 
 echo ">>> [3/6] Creando usuario de servicio y directorios de aplicacion/archivos..."
 if ! id -u "${APP_USER}" >/dev/null 2>&1; then
@@ -69,7 +75,7 @@ fi
 
 sudo cp "${NGINX_CONF_SRC}" /etc/nginx/sites-available/intranet
 sudo ln -sf /etc/nginx/sites-available/intranet /etc/nginx/sites-enabled/intranet
-sudo rm -f /etc/nginx/sites-enabled/default
+sudo rm -f /etc/nginx/sites-enabled/default /etc/nginx/sites-enabled/mi_app
 sudo nginx -t
 sudo systemctl restart nginx
 sudo systemctl enable nginx
@@ -87,9 +93,8 @@ sudo env PATH=$PATH:/usr/bin pm2 startup systemd -u "${APP_USER}" --hp "/home/${
 echo "======================================================================"
 echo " VM-App aprovisionada correctamente."
 echo " Siguientes pasos:"
-echo "  1. Clona o copia el backend compilado en: ${APP_DIR}"
-echo "     y el build del frontend (contenido de dist/) en: ${FRONTEND_DIST_DIR}"
-echo "  2. Configura ${APP_DIR}/.env apuntando a la IP privada de VM-DB (puerto 6432)"
-echo "  3. Inicia la app con: sudo -u ${APP_USER} pm2 start dist/server.js --name intranet-api"
-echo "  4. Guarda el proceso con: sudo -u ${APP_USER} pm2 save"
+echo "  1. Crea ${APP_DIR}/.env (dueño ${APP_USER}, permisos 600) apuntando a VM-DB 10.10.10.2"
+echo "     (DATABASE_URL al 6432 con ?pgbouncer=true; DIRECT_URL al 5432)"
+echo "  2. Despliega con: sudo bash desplegar-app.sh intranet-backend.tgz intranet-frontend.tgz"
+echo "  3. Solo la primera vez: sudo -u ${APP_USER} -H bash -c 'cd ${APP_DIR} && npm run prisma:produccion'"
 echo "======================================================================"

@@ -2,21 +2,23 @@
 # ==============================================================================
 # SCRIPT DE APROVISIONAMIENTO DE BASE DE DATOS (VM-DB - Hyper-V)
 # ==============================================================================
-# Sistema Objetivo: Ubuntu Server 24.04 LTS (6-8 vCPU, 16 GB RAM Fija, NVMe)
-# Servicios: PostgreSQL 16 + PgBouncer (Transaction Pooling) + UFW Firewall
+# Sistema Objetivo: Ubuntu Server 26.04 LTS (6 vCPU, 11 GB RAM)
+# VM-DB: 192.10.10.145 (LAN) · 10.10.10.2 (switch privado; VM-App es 10.10.10.1)
+# Servicios: PostgreSQL 17 + PgBouncer (Transaction Pooling) + UFW Firewall
+# Idempotente: se puede volver a ejecutar; reescribe pgbouncer.ini y el ajuste de PostgreSQL.
 # Uso: sudo bash setup-db.sh
 # ==============================================================================
 
 set -euo pipefail
 
 # --- VARIABLES CONFIGURABLES ---
-DB_NAME="intranet_db"
-DB_USER="intranet_admin"
+DB_NAME="app_db"
+DB_USER="app_user"
 DB_PASS="${DB_PASS:-}"                # Pasar por entorno: sudo DB_PASS='...' bash setup-db.sh
-DB_PRIVATE_IP="10.10.10.10"           # IP de ESTA VM (VM-DB) en el Switch Privado de Hyper-V
-APP_SERVER_PRIVATE_IP="10.10.10.20"   # IP de VM-App en el Switch Privado de Hyper-V
-PRIVATE_SUBNET="10.10.10.0/24"        # Subred del Switch Privado de Hyper-V
-PG_VERSION="16"
+ACTUALIZAR_SO="${ACTUALIZAR_SO:-1}"  # 0 = no ejecutar apt-get upgrade (servidor ya actualizado)
+DB_PRIVATE_IP="10.10.10.2"           # IP de ESTA VM (VM-DB) en el Switch Privado de Hyper-V
+APP_SERVER_PRIVATE_IP="10.10.10.1"   # IP de VM-App en el Switch Privado de Hyper-V
+PG_VERSION="17"
 
 if [[ -z "${DB_PASS}" ]]; then
   echo "Error: defina la clave de la base: sudo DB_PASS='clave-segura' bash setup-db.sh"
@@ -41,44 +43,55 @@ fi
 
 # 1. Actualización del sistema y paquetes base
 echo "[1/6] Actualizando paquetes del sistema..."
-apt-get update -y && apt-get upgrade -y
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -y
+if [[ "${ACTUALIZAR_SO}" == "1" ]]; then apt-get upgrade -y; fi
 apt-get install -y curl ca-certificates gnupg lsb-release ufw
 
-# 2. Instalación de PostgreSQL 16 (Repositorio Oficial PGDG) y PgBouncer
+# 2. Instalación de PostgreSQL (Repositorio Oficial PGDG) y PgBouncer
 echo "[2/6] Instalando PostgreSQL ${PG_VERSION} y PgBouncer..."
-install -d /usr/share/postgresql-common/pgdg
-curl -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc --fail https://www.postgresql.org/media/keys/ACCC4CF8.asc
-sh -c 'echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" > /etc/apt/sources.list.d/pgdg.list'
+# Solo se agrega el repositorio PGDG si no está configurado (p. ej. ya existe pgdg.sources);
+# dos fuentes con distinta llave para el mismo repositorio rompen apt.
+if ! grep -rqs "apt.postgresql.org" /etc/apt/sources.list /etc/apt/sources.list.d/; then
+  install -d /usr/share/postgresql-common/pgdg
+  curl -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc --fail https://www.postgresql.org/media/keys/ACCC4CF8.asc
+  sh -c 'echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" > /etc/apt/sources.list.d/pgdg.list'
+fi
 
 apt-get update -y
 apt-get install -y postgresql-${PG_VERSION} postgresql-contrib-${PG_VERSION} pgbouncer
 
 # 3. Creación de Usuario y Base de Datos en PostgreSQL
 echo "[3/6] Configurando base de datos '${DB_NAME}' y usuario '${DB_USER}'..."
-sudo -u postgres psql -tc "SELECT 1 FROM pg_roles WHERE rolname = '${DB_USER}'" | grep -q 1 ||   sudo -u postgres psql -c "CREATE USER ${DB_USER} WITH PASSWORD '${DB_PASS}' CREATEDB;"
+# Sin CREATEDB: Prisma `migrate deploy` no necesita crear bases (solo `migrate dev`).
+if sudo -u postgres psql -tc "SELECT 1 FROM pg_roles WHERE rolname = '${DB_USER}'" | grep -q 1; then
+  sudo -u postgres psql -v ON_ERROR_STOP=1 -c "ALTER ROLE ${DB_USER} WITH LOGIN NOCREATEDB PASSWORD '${DB_PASS}';"
+else
+  sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE ROLE ${DB_USER} WITH LOGIN PASSWORD '${DB_PASS}';"
+fi
 
 sudo -u postgres psql -tc "SELECT 1 FROM pg_database WHERE datname = '${DB_NAME}'" | grep -q 1 ||   sudo -u postgres psql -c "CREATE DATABASE ${DB_NAME} OWNER ${DB_USER};"
 
-# 4. Ajuste de rendimiento en PostgreSQL (Perfil: 16 GB RAM / NVMe / 120 Usuarios)
+# 4. Ajuste de rendimiento en PostgreSQL (Perfil: 11 GB RAM / 6 vCPU / 120 Usuarios)
 echo "[4/6] Aplicando optimizaciones de hardware en PostgreSQL..."
 PG_CONF_DIR="/etc/postgresql/${PG_VERSION}/main/conf.d"
 mkdir -p "${PG_CONF_DIR}"
 
 cat <<EOF > "${PG_CONF_DIR}/99-intranet-tuning.conf"
-# Optimización para VM-DB (16 GB RAM fija, 6-8 vCPU, Disco NVMe, 120 usuarios)
+# Optimización para VM-DB (11 GB RAM, 6 vCPU, 120 usuarios)
 # Escuchar solo en localhost (PgBouncer) y en la IP privada de VM-DB (migraciones desde VM-App)
 listen_addresses = 'localhost,${DB_PRIVATE_IP}'
 
-# Memoria (25% RAM para shared_buffers, 75% para effective_cache_size)
-shared_buffers = 4GB
-effective_cache_size = 12GB
-maintenance_work_mem = 1GB
+# Memoria (~25% RAM para shared_buffers, ~70% para effective_cache_size)
+shared_buffers = 2560MB
+effective_cache_size = 8GB
+maintenance_work_mem = 512MB
 work_mem = 16MB
 
 # Conexiones (El pooling lo gestiona PgBouncer; PostgreSQL mantiene margen directo)
 max_connections = 100
 
-# Almacenamiento NVMe y Write-Ahead Log (WAL)
+# Almacenamiento SSD/NVMe y Write-Ahead Log (WAL). Si el disco es mecánico: random_page_cost = 4
 wal_buffers = 16MB
 min_wal_size = 1GB
 max_wal_size = 4GB
@@ -86,8 +99,8 @@ checkpoint_completion_target = 0.9
 random_page_cost = 1.1
 effective_io_concurrency = 200
 
-# Paralelismo (Ajustado para 6-8 vCPU)
-max_worker_processes = 8
+# Paralelismo (Ajustado para 6 vCPU)
+max_worker_processes = 6
 max_parallel_workers_per_gather = 2
 max_parallel_workers = 4
 max_parallel_maintenance_workers = 2
@@ -103,10 +116,10 @@ if ! grep -qE "^include_dir = 'conf.d'" "${PG_MAIN_CONF}"; then
   echo "include_dir = 'conf.d'" >> "${PG_MAIN_CONF}"
 fi
 
-# Permitir conexiones desde la subred privada de Hyper-V en pg_hba.conf
+# Permitir conexiones de la app SOLO desde VM-App por el switch privado (pg_hba.conf)
 PG_HBA="/etc/postgresql/${PG_VERSION}/main/pg_hba.conf"
-if ! grep -q "${PRIVATE_SUBNET}" "${PG_HBA}"; then
-  echo "host    ${DB_NAME}    ${DB_USER}    ${PRIVATE_SUBNET}    scram-sha-256" >> "${PG_HBA}"
+if ! grep -qE "^host\s+${DB_NAME}\s+${DB_USER}\s+${APP_SERVER_PRIVATE_IP}/32" "${PG_HBA}"; then
+  echo "host    ${DB_NAME}    ${DB_USER}    ${APP_SERVER_PRIVATE_IP}/32    scram-sha-256" >> "${PG_HBA}"
 fi
 
 # 5. Configuración de PgBouncer (Puerto 6432 - Modo Transaction)
@@ -128,7 +141,6 @@ listen_addr = 127.0.0.1,${DB_PRIVATE_IP}
 listen_port = 6432
 auth_type = scram-sha-256
 auth_file = /etc/pgbouncer/userlist.txt
-admin_users = ${DB_USER}
 
 # Modo Transaction: Ideal para Node.js + Prisma + 120 usuarios concurrentes
 pool_mode = transaction
